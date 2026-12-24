@@ -5,6 +5,7 @@ import NextLink from 'next/link';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import ButtonBase from '@mui/material/ButtonBase';
 import Chip from '@mui/material/Chip';
 import Fab from '@mui/material/Fab';
 import InputAdornment from '@mui/material/InputAdornment';
@@ -20,6 +21,7 @@ import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import AddRounded from '@mui/icons-material/AddRounded';
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import SortRounded from '@mui/icons-material/SortRounded';
 import { useData } from '@/components/DataProvider';
@@ -33,6 +35,16 @@ import { ItemForm } from './ItemForm';
 const ALL = '__all__';
 const FREEZER_KEY = 'vension.inventory.freezer';
 const SORT_KEY = 'vension.inventory.sort';
+const COLLAPSED_KEY = 'vension.inventory.collapsed';
+
+const readCollapsed = (hid: string): string[] => {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(`${COLLAPSED_KEY}.${hid}`) ?? '[]');
+    return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : [];
+  } catch {
+    return [];
+  }
+};
 
 type Sort = 'drawer' | 'oldest' | 'newest';
 const SORTS: { id: Sort; label: string }[] = [
@@ -62,6 +74,8 @@ export function InventoryView() {
     localStorage.setItem(SORT_KEY, s);
   };
   const [animalFilter, setAnimalFilter] = useState<string | null>(null);
+  // collapsed groups (drawers or months), remembered per household on this device
+  const [collapsedChoice, setCollapsedChoice] = useState<{ hid: string; keys: string[] } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [form, setForm] = useState<{ open: boolean; item: Item | null }>({ open: false, item: null });
 
@@ -91,14 +105,19 @@ export function InventoryView() {
       byKey.get(key)!.items.push(i);
     };
     const byName = (a: Item, b: Item) =>
-      lookup.animalName(a).localeCompare(lookup.animalName(b), 'de') || lookup.partName(a).localeCompare(lookup.partName(b), 'de');
+      lookup.animalName(a).localeCompare(lookup.animalName(b), 'de') ||
+      lookup.partName(a).localeCompare(lookup.partName(b), 'de');
 
     if (sort === 'drawer') {
       const order = (i: Item) =>
         `${String(freezers.findIndex(f => f.id === i.freezerId)).padStart(3, '0')}-${i.drawer === null ? '999' : String(i.drawer).padStart(3, '0')}`;
       for (const i of [...filtered].sort((a, b) => order(a).localeCompare(order(b)) || byName(a, b))) {
         const drawer = i.drawer === null ? 'Ohne Schublade' : `Schublade ${i.drawer}`;
-        add(`${i.freezerId}:${i.drawer}`, activeFreezer || freezers.length < 2 ? drawer : `${lookup.freezerName(i.freezerId)} · ${drawer}`, i);
+        add(
+          `${i.freezerId}:${i.drawer}`,
+          activeFreezer || freezers.length < 2 ? drawer : `${lookup.freezerName(i.freezerId)} · ${drawer}`,
+          i
+        );
       }
     } else {
       const dir = sort === 'oldest' ? 1 : -1;
@@ -109,6 +128,16 @@ export function InventoryView() {
     }
     return [...byKey.values()];
   }, [filtered, freezers, activeFreezer, lookup, sort]);
+
+  const collapsed = new Set(collapsedChoice?.hid === hid ? collapsedChoice.keys : readCollapsed(hid));
+  const searching = search.trim() !== '';
+  const isCollapsed = (key: string) => !searching && collapsed.has(key);
+  const saveCollapsed = (keys: string[]) => {
+    setCollapsedChoice({ hid, keys });
+    localStorage.setItem(`${COLLAPSED_KEY}.${hid}`, JSON.stringify(keys));
+  };
+  const toggleGroup = (key: string) =>
+    saveCollapsed(collapsed.has(key) ? [...collapsed].filter(k => k !== key) : [...collapsed, key]);
 
   const summary = useMemo(() => {
     const values = filtered.map(lookup.value);
@@ -177,7 +206,9 @@ export function InventoryView() {
             ))}
           </Box>
         )}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, overflowX: 'auto', mx: -2, px: 2, scrollbarWidth: 'none' }}>
+        <Box
+          sx={{ display: 'flex', alignItems: 'center', gap: 1, overflowX: 'auto', mx: -2, px: 2, scrollbarWidth: 'none' }}
+        >
           <SortRounded fontSize="small" color="action" sx={{ flexShrink: 0 }} aria-hidden />
           {SORTS.map(o => (
             <Chip
@@ -195,16 +226,25 @@ export function InventoryView() {
       </Box>
 
       {/* summary */}
-      <Paper variant="outlined" sx={{ mx: 2, mt: 2, p: 1.5, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', textAlign: 'center' }}>
+      <Paper
+        variant="outlined"
+        sx={{ mx: 2, mt: 2, p: 1.5, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', textAlign: 'center' }}
+      >
         <Stat label="Pakete" value={String(summary.packages)} />
         <Stat label="Gewicht" value={formatWeight(summary.weightG)} />
-        <Stat label="Wert" value={formatEuro(summary.valueCents)} hint={summary.unpriced ? `${summary.unpriced} ohne Preis` : undefined} />
+        <Stat
+          label="Wert"
+          value={formatEuro(summary.valueCents)}
+          hint={summary.unpriced ? `${summary.unpriced} ohne Preis` : undefined}
+        />
       </Paper>
 
       {/* grouped list */}
       {groups.length === 0 ? (
         <Box sx={{ textAlign: 'center', py: 6, px: 2 }}>
-          <Typography color="text.secondary">{items.length === 0 ? 'Noch nichts eingefroren.' : 'Keine Treffer.'}</Typography>
+          <Typography color="text.secondary">
+            {items.length === 0 ? 'Noch nichts eingefroren.' : 'Keine Treffer.'}
+          </Typography>
           {items.length === 0 && (
             <Button variant="contained" sx={{ mt: 2 }} startIcon={<AddRounded />} onClick={openNew}>
               Ersten Eintrag anlegen
@@ -212,27 +252,65 @@ export function InventoryView() {
           )}
         </Box>
       ) : (
-        <List sx={{ pt: 1 }}>
-          {groups.map(g => (
-            <Fragment key={g.key}>
-              <ListSubheader
-                sx={{
-                  bgcolor: 'background.default',
-                  lineHeight: '36px',
-                  fontWeight: 700,
-                  top: { xs: 'calc(56px + env(safe-area-inset-top))', sm: 'calc(64px + env(safe-area-inset-top))' },
-                }}>
-                {g.title}
-                <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                  {g.items.reduce((n, i) => n + i.count, 0)} Pakete
-                </Typography>
-              </ListSubheader>
-              {g.items.map(i => (
-                <ItemRow key={i.id} item={i} showLocation={sort !== 'drawer'} showFreezer={!activeFreezer && freezers.length > 1} selected={twoPane && i.id === selectedId} onClick={() => setSelectedId(i.id)} />
-              ))}
-            </Fragment>
-          ))}
-        </List>
+        <>
+          <List sx={{ pt: 0 }}>
+            {groups.map(g => {
+              const closed = isCollapsed(g.key);
+              return (
+                <Fragment key={g.key}>
+                  <ListSubheader
+                    disableGutters
+                    sx={{
+                      bgcolor: 'background.default',
+                      top: { xs: 'calc(56px + env(safe-area-inset-top))', sm: 'calc(64px + env(safe-area-inset-top))' },
+                    }}
+                  >
+                    <ButtonBase
+                      onClick={() => toggleGroup(g.key)}
+                      aria-expanded={!closed}
+                      sx={{
+                        width: '100%',
+                        justifyContent: 'flex-start',
+                        px: 2,
+                        minHeight: 44,
+                        textAlign: 'left',
+                        font: 'inherit',
+                        fontWeight: 700,
+                        color: 'text.secondary',
+                      }}
+                    >
+                      <ExpandMoreRounded
+                        fontSize="small"
+                        sx={{ mr: 1, transition: 'transform 150ms', transform: closed ? 'rotate(-90deg)' : 'none' }}
+                        aria-hidden
+                      />
+                      <Box
+                        component="span"
+                        sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                      >
+                        {g.title}
+                      </Box>
+                      <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1, flexShrink: 0 }}>
+                        {g.items.reduce((n, i) => n + i.count, 0)} Pakete
+                      </Typography>
+                    </ButtonBase>
+                  </ListSubheader>
+                  {!closed &&
+                    g.items.map(i => (
+                      <ItemRow
+                        key={i.id}
+                        item={i}
+                        showLocation={sort !== 'drawer'}
+                        showFreezer={!activeFreezer && freezers.length > 1}
+                        selected={twoPane && i.id === selectedId}
+                        onClick={() => setSelectedId(i.id)}
+                      />
+                    ))}
+                </Fragment>
+              );
+            })}
+          </List>
+        </>
       )}
     </Box>
   );
@@ -268,7 +346,8 @@ export function InventoryView() {
             color="primary"
             aria-label="Neuer Eintrag"
             onClick={openNew}
-            sx={{ position: 'fixed', right: 16, bottom: 'calc(80px + env(safe-area-inset-bottom))' }}>
+            sx={{ position: 'fixed', right: 16, bottom: 'calc(80px + env(safe-area-inset-bottom))' }}
+          >
             <AddRounded />
           </Fab>
           <Sheet open={Boolean(selected)} onClose={() => setSelectedId(null)} title="Details">
@@ -326,7 +405,13 @@ function ItemRow({
       <Box sx={{ textAlign: 'right', ml: 1, flexShrink: 0 }}>
         <Typography sx={{ fontWeight: 600 }}>{value === null ? '–' : formatEuro(value)}</Typography>
         {item.reservedFor && (
-          <Chip size="small" color="secondary" variant="outlined" label={item.reservedFor} sx={{ mt: 0.5, maxWidth: 110, height: 22 }} />
+          <Chip
+            size="small"
+            color="secondary"
+            variant="outlined"
+            label={item.reservedFor}
+            sx={{ mt: 0.5, maxWidth: 110, height: 22 }}
+          />
         )}
       </Box>
     </ListItemButton>
