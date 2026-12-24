@@ -1,0 +1,137 @@
+'use client';
+// All client writes. Each function returns the Firestore promise; with the offline cache the change
+// is visible immediately via the snapshot listeners, and the promise resolves once the server has it.
+import {
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteField,
+  doc,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  writeBatch,
+  type DocumentData,
+} from 'firebase/firestore';
+import { firestore } from './firebase';
+import type { Item, ItemFormOutput, Part } from './schema';
+
+const db = () => firestore();
+const hpath = (hid: string, ...rest: string[]) => ['households', hid, ...rest].join('/');
+const newId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+
+// ---------------------------------------------------------------- items
+
+const itemFields = (v: ItemFormOutput) => ({
+  freezerId: v.freezerId,
+  drawer: v.drawer,
+  animalId: v.animalId,
+  partId: v.partId,
+  unit: v.unit,
+  weightPerPackageG: v.weightPerPackageG,
+  count: v.count,
+  frozenAt: Timestamp.fromDate(v.frozenAt),
+  reservedFor: v.reservedFor,
+});
+
+export const createItem = (hid: string, uid: string, v: ItemFormOutput) =>
+  setDoc(doc(collection(db(), hpath(hid, 'items'))), {
+    ...itemFields(v),
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+export const updateItem = (hid: string, id: string, v: ItemFormOutput) =>
+  updateDoc(doc(db(), hpath(hid, 'items', id)), { ...itemFields(v), updatedAt: serverTimestamp() });
+
+export const moveItem = (hid: string, id: string, freezerId: string, drawer: number | null) =>
+  updateDoc(doc(db(), hpath(hid, 'items', id)), { freezerId, drawer, updatedAt: serverTimestamp() });
+
+// Take one package out; the last one removes the entry.
+export const takeOne = (hid: string, item: Item) =>
+  item.count <= 1
+    ? deleteItem(hid, item.id)
+    : updateDoc(doc(db(), hpath(hid, 'items', item.id)), { count: item.count - 1, updatedAt: serverTimestamp() });
+
+export const deleteItem = (hid: string, id: string) => writeBatch(db()).delete(doc(db(), hpath(hid, 'items', id))).commit();
+
+// Undo for delete / take-out: write the previous state back with the same ID.
+export const restoreItem = (hid: string, item: Item) => {
+  const { id, ...data } = item;
+  return setDoc(doc(db(), hpath(hid, 'items', id)), { ...(data as DocumentData), updatedAt: serverTimestamp() });
+};
+
+// ---------------------------------------------------------------- freezers
+
+export const createFreezer = (hid: string, name: string, drawerCount: number, sortOrder: number) =>
+  setDoc(doc(collection(db(), hpath(hid, 'freezers'))), {
+    name,
+    drawerCount,
+    sortOrder,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+export const updateFreezer = (hid: string, id: string, name: string, drawerCount: number) =>
+  updateDoc(doc(db(), hpath(hid, 'freezers', id)), { name, drawerCount, updatedAt: serverTimestamp() });
+
+// Deletes the freezer and everything in it (as in v1), in one batch.
+export const deleteFreezer = (hid: string, id: string, itemIds: string[]) => {
+  const batch = writeBatch(db());
+  for (const iid of itemIds) batch.delete(doc(db(), hpath(hid, 'items', iid)));
+  batch.delete(doc(db(), hpath(hid, 'freezers', id)));
+  return batch.commit();
+};
+
+// ---------------------------------------------------------------- animals / parts (prices)
+
+export const createAnimal = (hid: string, name: string, firstPart?: Part) =>
+  setDoc(doc(collection(db(), hpath(hid, 'animals'))), {
+    name,
+    parts: firstPart ? { [newId()]: firstPart } : {},
+    updatedAt: serverTimestamp(),
+  });
+
+export const renameAnimal = (hid: string, aid: string, name: string) =>
+  updateDoc(doc(db(), hpath(hid, 'animals', aid)), { name, updatedAt: serverTimestamp() });
+
+export const deleteAnimal = (hid: string, aid: string) =>
+  writeBatch(db()).delete(doc(db(), hpath(hid, 'animals', aid))).commit();
+
+export const savePart = (hid: string, aid: string, part: Part, partId: string = newId()) =>
+  updateDoc(doc(db(), hpath(hid, 'animals', aid)), { [`parts.${partId}`]: part, updatedAt: serverTimestamp() });
+
+export const deletePart = (hid: string, aid: string, partId: string) =>
+  updateDoc(doc(db(), hpath(hid, 'animals', aid)), { [`parts.${partId}`]: deleteField(), updatedAt: serverTimestamp() });
+
+// ---------------------------------------------------------------- households
+
+export const createHousehold = async (user: { uid: string; displayName: string | null; photoURL: string | null }, name: string) => {
+  const ref = doc(collection(db(), 'households'));
+  const batch = writeBatch(db());
+  batch.set(ref, {
+    name,
+    ownerId: user.uid,
+    memberIds: [user.uid],
+    memberProfiles: { [user.uid]: { displayName: user.displayName, photoURL: user.photoURL } },
+    createdAt: serverTimestamp(),
+    schemaVersion: 2,
+  });
+  batch.set(doc(db(), 'users', user.uid), { householdIds: arrayUnion(ref.id), activeHouseholdId: ref.id }, { merge: true });
+  await batch.commit();
+  return ref.id;
+};
+
+export const renameHousehold = (hid: string, name: string) => updateDoc(doc(db(), 'households', hid), { name });
+
+// Owner removes a member. The member's own users doc still lists the household; the app ignores
+// households it can no longer read.
+export const removeMember = (hid: string, memberUid: string) =>
+  updateDoc(doc(db(), 'households', hid), { memberIds: arrayRemove(memberUid), [`memberProfiles.${memberUid}`]: deleteField() });
+
+export const leaveHousehold = async (hid: string, uid: string, nextActive: string | null) => {
+  await updateDoc(doc(db(), 'households', hid), { memberIds: arrayRemove(uid), [`memberProfiles.${uid}`]: deleteField() });
+  await setDoc(doc(db(), 'users', uid), { householdIds: arrayRemove(hid), activeHouseholdId: nextActive }, { merge: true });
+};

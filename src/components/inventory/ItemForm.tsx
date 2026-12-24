@@ -1,0 +1,227 @@
+'use client';
+
+import { useState } from 'react';
+import Button from '@mui/material/Button';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import Typography from '@mui/material/Typography';
+import NextLink from 'next/link';
+import { ChipSelect } from '@/components/ChipSelect';
+import { useAuth } from '@/components/AuthProvider';
+import { useData } from '@/components/DataProvider';
+import { useFeedback } from '@/components/Feedback';
+import { Sheet } from '@/components/Sheet';
+import { NumberStepper } from '@/components/Stepper';
+import { createItem, updateItem } from '@/lib/repo';
+import { fieldErrors, itemFormSchema, type Item, type Unit } from '@/lib/schema';
+import { toMonthInput } from '@/lib/format';
+
+type Draft = {
+  freezerId: string;
+  drawer: number | null;
+  animalId: string;
+  partId: string;
+  unit: Unit;
+  weight: string;
+  count: number;
+  month: string;
+  reservedFor: string;
+};
+
+
+const fromItem = (i: Item): Draft => ({
+  freezerId: i.freezerId,
+  drawer: i.drawer,
+  animalId: i.animalId,
+  partId: i.partId,
+  unit: i.unit,
+  weight: i.weightPerPackageG === null ? '' : String(i.weightPerPackageG),
+  count: i.count,
+  month: toMonthInput(i.frozenAt.toDate()),
+  reservedFor: i.reservedFor ?? '',
+});
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  item?: Item | null;
+  defaultFreezerId?: string;
+};
+
+export function ItemForm(props: Props) {
+  // remount per opening so the draft starts fresh
+  if (!props.open) return null;
+  return <ItemFormInner {...props} key={props.item?.id ?? 'new'} />;
+}
+
+function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
+  const { household, freezers, animals } = useData();
+  const { user } = useAuth();
+  const { notify, run } = useFeedback();
+  const [draft, setDraft] = useState<Draft>(() =>
+    item
+      ? fromItem(item)
+      : {
+          freezerId: defaultFreezerId ?? freezers[0]?.id ?? '',
+          drawer: null,
+          animalId: animals.length === 1 ? animals[0].id : '',
+          partId: '',
+          unit: 'weight',
+          weight: '',
+          count: 1,
+          month: toMonthInput(new Date()),
+          reservedFor: '',
+        }
+  );
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
+    setDraft(d => ({ ...d, [key]: value }));
+    setErrors(e => ({ ...e, [key]: '' }));
+  };
+
+  const freezer = freezers.find(f => f.id === draft.freezerId);
+  const animal = animals.find(a => a.id === draft.animalId);
+  const parts = animal ? Object.entries(animal.parts).sort(([, a], [, b]) => a.name.localeCompare(b.name, 'de')) : [];
+
+  const save = (another: boolean) => {
+    const parsed = itemFormSchema.safeParse(draft);
+    if (!parsed.success) {
+      setErrors(fieldErrors(parsed.error));
+      return;
+    }
+    if (freezer && parsed.data.drawer !== null && parsed.data.drawer > freezer.drawerCount) {
+      setErrors({ drawer: 'Diese Schublade gibt es in der Truhe nicht.' });
+      return;
+    }
+    if (!household || !user) return;
+    // Don't await: with the offline cache the change shows immediately and syncs later.
+    if (item) run(updateItem(household.id, item.id, parsed.data), 'Der Eintrag konnte nicht gespeichert werden.');
+    else run(createItem(household.id, user.uid, parsed.data), 'Der Eintrag konnte nicht angelegt werden.');
+    notify(item ? 'Eintrag gespeichert' : 'Eintrag angelegt', { severity: 'success' });
+    if (another) {
+      // keep where/what/when, reset the package details
+      setDraft(d => ({ ...d, partId: '', weight: '', count: 1, reservedFor: '' }));
+      setErrors({});
+    } else onClose();
+  };
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={item ? 'Eintrag bearbeiten' : 'Neuer Eintrag'}
+      actions={
+        <>
+          {!item && (
+            <Button variant="outlined" sx={{ flex: 1 }} onClick={() => save(true)}>
+              Speichern &amp; weiteres
+            </Button>
+          )}
+          <Button variant="contained" sx={{ flex: 1 }} onClick={() => save(false)}>
+            Speichern
+          </Button>
+        </>
+      }>
+      <Stack spacing={3} sx={{ pt: 1 }}>
+        <ChipSelect
+          label="Tierart"
+          value={draft.animalId}
+          onChange={v => {
+            set('animalId', v);
+            set('partId', '');
+          }}
+          options={animals.map(a => ({ value: a.id, label: a.name }))}
+          error={errors.animalId}
+          empty={
+            <Typography variant="body2">
+              Noch keine Preise angelegt.{' '}
+              <NextLink href="/prices" onClick={onClose}>
+                Zu den Preisen
+              </NextLink>
+            </Typography>
+          }
+        />
+
+        {animal && (
+          <ChipSelect
+            label="Fleischart"
+            value={draft.partId}
+            onChange={v => set('partId', v)}
+            options={parts.map(([id, p]) => ({ value: id, label: p.name }))}
+            error={errors.partId}
+            empty={<Typography variant="body2">Für {animal.name} sind noch keine Fleischarten angelegt.</Typography>}
+          />
+        )}
+
+        <div>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontWeight: 500 }}>
+            Abrechnung
+          </Typography>
+          <ToggleButtonGroup exclusive fullWidth value={draft.unit} onChange={(_, v: Unit | null) => v && set('unit', v)} size="small">
+            <ToggleButton value="weight">nach Gewicht (€/kg)</ToggleButton>
+            <ToggleButton value="count">pro Stück</ToggleButton>
+          </ToggleButtonGroup>
+        </div>
+
+        <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>
+          <NumberStepper label={draft.unit === 'count' ? 'Stück' : 'Pakete'} value={draft.count} onChange={v => set('count', v)} />
+          <TextField
+            label={draft.unit === 'count' ? 'Gewicht je Stück (optional)' : 'Gewicht je Paket'}
+            value={draft.weight}
+            onChange={e => set('weight', e.target.value)}
+            error={Boolean(errors.weight)}
+            helperText={errors.weight}
+            slotProps={{
+              htmlInput: { inputMode: 'numeric', pattern: '[0-9]*' },
+              input: { endAdornment: <Typography color="text.secondary">g</Typography> },
+            }}
+            sx={{ mt: 3.5 }}
+          />
+        </Stack>
+
+        <TextField
+          label="Eingefroren im"
+          type="month"
+          value={draft.month}
+          onChange={e => set('month', e.target.value)}
+          error={Boolean(errors.month)}
+          helperText={errors.month}
+          slotProps={{ inputLabel: { shrink: true } }}
+        />
+
+        {freezers.length > 1 && (
+          <ChipSelect
+            label="Truhe"
+            value={draft.freezerId}
+            onChange={v => {
+              set('freezerId', v);
+              set('drawer', null);
+            }}
+            options={freezers.map(f => ({ value: f.id, label: f.name }))}
+            error={errors.freezerId}
+          />
+        )}
+
+        {freezer && (
+          <ChipSelect<number | null>
+            label="Schublade"
+            value={draft.drawer}
+            onChange={v => set('drawer', v)}
+            options={[{ value: null, label: 'Ohne' }, ...Array.from({ length: freezer.drawerCount }, (_, i) => ({ value: i + 1, label: String(i + 1) }))]}
+            error={errors.drawer}
+          />
+        )}
+
+        <TextField
+          label="Reserviert für (optional)"
+          value={draft.reservedFor}
+          onChange={e => set('reservedFor', e.target.value)}
+          error={Boolean(errors.reservedFor)}
+          helperText={errors.reservedFor}
+        />
+      </Stack>
+    </Sheet>
+  );
+}
