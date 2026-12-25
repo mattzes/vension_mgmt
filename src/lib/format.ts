@@ -34,6 +34,10 @@ export const formatQuantity = (item: ValueInput) => {
   return item.count === 1 ? w : `${item.count} × ${w}`;
 };
 
+// Reservations: how many packages are put aside / still free
+export const reservedCount = (item: { reservations: { name?: string; count: number }[] }) => item.reservations.reduce((n, r) => n + r.count, 0);
+export const freeCount = (item: { count: number; reservations: { name?: string; count: number }[] }) => Math.max(0, item.count - reservedCount(item));
+
 // Total grams of weight items (count items have no reliable weight)
 export const totalWeightG = (items: ValueInput[]) =>
   items.reduce((sum, i) => (i.unit === 'weight' && i.weightPerPackageG !== null ? sum + i.weightPerPackageG * i.count : sum), 0);

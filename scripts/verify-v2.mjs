@@ -91,7 +91,15 @@ for (const o of owners) {
     if (i.count !== Number(x.count)) bad('item count differs', ictx);
     if (!same(i.frozenAt, x.date)) bad('item date differs', ictx);
     const reserved = typeof x.reservedFor === 'string' && x.reservedFor.trim() ? x.reservedFor.trim() : null;
-    if (anonymized ? (i.reservedFor === null) !== (reserved === null) : i.reservedFor !== reserved) bad('item reservedFor differs', ictx);
+    // schema 2 stores reservedFor; schema 3 (migrate-v3-reservations) one reservation covering the whole entry
+    const v2Reserved = Array.isArray(i.reservations)
+      ? i.reservations.length === 0
+        ? null
+        : i.reservations.length === 1 && i.reservations[0].count === i.count
+          ? i.reservations[0].name
+          : '<changed>'
+      : i.reservedFor;
+    if (anonymized ? (v2Reserved === null) !== (reserved === null) : v2Reserved !== reserved) bad('item reservation differs', ictx);
     totals.packages += i.count;
     if (i.unit === 'weight' && i.weightPerPackageG !== null) totals.weightG += i.weightPerPackageG * i.count;
   }

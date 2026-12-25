@@ -4,9 +4,13 @@ import { useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
+import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import BookmarkAddRounded from '@mui/icons-material/BookmarkAddRounded';
+import CloseRounded from '@mui/icons-material/CloseRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
 import OutputRounded from '@mui/icons-material/OutputRounded';
 import SwapHorizRounded from '@mui/icons-material/SwapHorizRounded';
@@ -15,9 +19,12 @@ import { useData } from '@/components/DataProvider';
 import { useFeedback } from '@/components/Feedback';
 import { Sheet } from '@/components/Sheet';
 import { useLookup } from '@/hooks/useLookup';
-import { formatEuro, formatMonth, formatQuantity, formatWeight } from '@/lib/format';
-import { deleteItem, moveItem, restoreItem, takeOne } from '@/lib/repo';
-import type { Item } from '@/lib/schema';
+import Autocomplete from '@mui/material/Autocomplete';
+import { NumberStepper } from '@/components/Stepper';
+import { formatEuro, formatMonth, formatQuantity, formatWeight, freeCount } from '@/lib/format';
+import { cancelReservation, deleteItem, handOut, moveItem, reserve, restoreItem, takeOne } from '@/lib/repo';
+import { MAX_RESERVATIONS, type Item } from '@/lib/schema';
+import { useReservationNames } from './ItemForm';
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -36,6 +43,9 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
   const lookup = useLookup();
   const { notify, run } = useFeedback();
   const [moving, setMoving] = useState(false);
+  const [reserving, setReserving] = useState(false);
+  const free = freeCount(item);
+  const unitLabel = item.unit === 'count' ? 'Stück' : 'Pakete';
   const hid = household!.id;
   const value = lookup.value(item);
   const price = lookup.priceCents(item);
@@ -48,6 +58,19 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
       undo: () => run(restoreItem(hid, before)),
     });
     if (item.count <= 1) onDone();
+  };
+
+  const giveOut = (name: string) => {
+    const before = item;
+    run(handOut(hid, item, name), 'Konnte nicht ausgegeben werden.');
+    notify(`${title}: 1 an ${name} ausgegeben`, { undo: () => run(restoreItem(hid, before)) });
+    if (item.count <= 1) onDone();
+  };
+
+  const cancel = (name: string) => {
+    const before = item;
+    run(cancelReservation(hid, item, name), 'Konnte nicht aufgehoben werden.');
+    notify(`Reservierung für ${name} aufgehoben`, { undo: () => run(restoreItem(hid, before)) });
   };
 
   const remove = () => {
@@ -64,8 +87,34 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
       </Typography>
       <Stack direction="row" spacing={1} sx={{ mt: 1, mb: 2, flexWrap: 'wrap', rowGap: 1 }}>
         <Chip size="small" label={formatQuantity(item)} />
-        {item.reservedFor && <Chip size="small" color="secondary" variant="outlined" label={`für ${item.reservedFor}`} />}
+        {item.reservations.length > 0 && (
+          <Chip size="small" color={free ? 'default' : 'secondary'} variant="outlined" label={free ? `${free} frei` : 'alles reserviert'} />
+        )}
       </Stack>
+
+      {item.reservations.length > 0 && (
+        <Box sx={{ mb: 2, border: 1, borderColor: 'divider', borderRadius: 3, overflow: 'hidden' }}>
+          <Typography variant="body2" color="text.secondary" sx={{ px: 2, pt: 1.5, pb: 0.5, fontWeight: 500 }}>
+            Reserviert
+          </Typography>
+          {item.reservations.map(r => (
+            <Box key={r.name} sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 2, pr: 0.5, py: 0.5 }}>
+              <Typography sx={{ flex: 1, minWidth: 0, fontWeight: 600 }} noWrap>
+                {r.name}
+              </Typography>
+              <Typography color="text.secondary" sx={{ flexShrink: 0 }}>
+                {r.count} {r.count === 1 && item.unit === 'weight' ? 'Paket' : unitLabel}
+              </Typography>
+              <Button size="small" startIcon={<OutputRounded />} onClick={() => giveOut(r.name)} sx={{ flexShrink: 0 }}>
+                1 ausgeben
+              </Button>
+              <IconButton aria-label={`Reservierung für ${r.name} aufheben`} onClick={() => cancel(r.name)} sx={{ flexShrink: 0 }}>
+                <CloseRounded />
+              </IconButton>
+            </Box>
+          ))}
+        </Box>
+      )}
 
       <Row label="Truhe" value={lookup.freezerName(item.freezerId)} />
       <Row label="Schublade" value={item.drawer ?? 'Ohne'} />
@@ -80,8 +129,15 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
       <Row label="Wert" value={value === null ? '–' : formatEuro(value)} />
 
       <Stack spacing={1} sx={{ mt: 3 }}>
-        <Button variant="contained" size="large" startIcon={<OutputRounded />} onClick={takeOut}>
-          1 entnehmen
+        <Button variant="contained" size="large" startIcon={<OutputRounded />} onClick={takeOut} disabled={free < 1}>
+          {free < 1 ? 'Alles reserviert' : item.reservations.length ? '1 freies entnehmen' : '1 entnehmen'}
+        </Button>
+        <Button
+          variant="outlined"
+          startIcon={<BookmarkAddRounded />}
+          onClick={() => setReserving(true)}
+          disabled={free < 1 || item.reservations.length >= MAX_RESERVATIONS}>
+          Reservieren
         </Button>
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" sx={{ flex: 1 }} startIcon={<SwapHorizRounded />} onClick={() => setMoving(true)}>
@@ -97,6 +153,7 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
       </Stack>
 
       {moving && <MoveSheet item={item} onClose={() => setMoving(false)} />}
+      {reserving && <ReserveSheet item={item} free={free} unitLabel={unitLabel} onClose={() => setReserving(false)} />}
     </Box>
   );
 }
@@ -142,6 +199,50 @@ function MoveSheet({ item, onClose }: { item: Item; onClose: () => void }) {
             options={[{ value: null, label: 'Ohne' }, ...Array.from({ length: freezer.drawerCount }, (_, i) => ({ value: i + 1, label: String(i + 1) }))]}
           />
         )}
+      </Stack>
+    </Sheet>
+  );
+}
+
+function ReserveSheet({ item, free, unitLabel, onClose }: { item: Item; free: number; unitLabel: string; onClose: () => void }) {
+  const { household, items } = useData();
+  const { notify, run } = useFeedback();
+  const names = useReservationNames(items);
+  const [name, setName] = useState('');
+  const [count, setCount] = useState(1);
+  const [error, setError] = useState<string>();
+
+  const save = () => {
+    const n = name.trim();
+    if (!n) return setError('Bitte gib einen Namen an.');
+    if (n.length > 60) return setError('Bitte höchstens 60 Zeichen.');
+    run(reserve(household!.id, item, n, count), 'Konnte nicht reserviert werden.');
+    notify(`${count} für ${n} reserviert`, { severity: 'success' });
+    onClose();
+  };
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Reservieren"
+      actions={
+        <Button variant="contained" fullWidth onClick={save}>
+          Reservieren
+        </Button>
+      }>
+      <Stack spacing={3} sx={{ pt: 1 }}>
+        <Autocomplete
+          freeSolo
+          options={names}
+          inputValue={name}
+          onInputChange={(_, v) => {
+            setName(v);
+            setError(undefined);
+          }}
+          renderInput={params => <TextField {...params} label="Für wen?" autoFocus error={Boolean(error)} helperText={error} />}
+        />
+        <NumberStepper label={`${unitLabel} (${free} frei)`} value={count} onChange={setCount} min={1} max={free} />
       </Stack>
     </Sheet>
   );
