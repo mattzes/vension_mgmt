@@ -4,6 +4,20 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { collection, doc, onSnapshot, orderBy, query, setDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { firestore } from '@/lib/firebase';
 import type { Animal, Freezer, Household, Item, UserDoc } from '@/lib/schema';
+
+// Reading is tolerant of a not-yet-migrated v2 item (reservedFor); writing needs schema v3.
+const toItem = (id: string, data: Record<string, unknown>): Item => {
+  const { reservedFor, reservations, ...rest } = data;
+  return {
+    id,
+    ...rest,
+    reservations: Array.isArray(reservations)
+      ? reservations
+      : typeof reservedFor === 'string' && reservedFor
+        ? [{ name: reservedFor, count: Number(rest.count) || 1 }]
+        : [],
+  } as Item;
+};
 import { useAuth } from './AuthProvider';
 
 type DataState = {
@@ -114,7 +128,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
           data: s.docs.map(d => ({ id: d.id, ...d.data() }) as Animal).sort((a, b) => a.name.localeCompare(b.name, 'de')),
         })
       ),
-      onSnapshot(collection(db, base, 'items'), s => setItems({ hid, data: s.docs.map(d => ({ id: d.id, ...d.data() }) as Item) })),
+      onSnapshot(collection(db, base, 'items'), s => setItems({ hid, data: s.docs.map(d => toItem(d.id, d.data())) })),
     ];
     return () => subs.forEach(u => u());
   }, [hid]);

@@ -27,7 +27,7 @@ import SortRounded from '@mui/icons-material/SortRounded';
 import { useData } from '@/components/DataProvider';
 import { Sheet } from '@/components/Sheet';
 import { useLookup } from '@/hooks/useLookup';
-import { formatEuro, formatMonth, formatQuantity, formatWeight, totalWeightG } from '@/lib/format';
+import { formatEuro, formatMonth, formatQuantity, freeCount, reservedCount } from '@/lib/format';
 import type { Item } from '@/lib/schema';
 import { ItemDetails } from './ItemDetails';
 import { ItemForm } from './ItemForm';
@@ -94,7 +94,7 @@ export function InventoryView() {
       if (activeFreezer && i.freezerId !== activeFreezer.id) return false;
       if (animalFilter && i.animalId !== animalFilter) return false;
       if (!q) return true;
-      return [lookup.animalName(i), lookup.partName(i), i.reservedFor ?? ''].some(s => s.toLowerCase().includes(q));
+      return [lookup.animalName(i), lookup.partName(i), ...i.reservations.map(r => r.name)].some(s => s.toLowerCase().includes(q));
     });
   }, [items, activeFreezer, animalFilter, search, lookup]);
 
@@ -139,15 +139,6 @@ export function InventoryView() {
   const toggleGroup = (key: string) =>
     saveCollapsed(collapsed.has(key) ? [...collapsed].filter(k => k !== key) : [...collapsed, key]);
 
-  const summary = useMemo(() => {
-    const values = filtered.map(lookup.value);
-    return {
-      packages: filtered.reduce((n, i) => n + i.count, 0),
-      weightG: totalWeightG(filtered),
-      valueCents: values.reduce<number>((n, v) => n + (v ?? 0), 0),
-      unpriced: values.filter(v => v === null).length,
-    };
-  }, [filtered, lookup]);
 
   const selected = items.find(i => i.id === selectedId) ?? null;
   const usedAnimals = animals.filter(a => items.some(i => i.animalId === a.id));
@@ -225,19 +216,6 @@ export function InventoryView() {
         </Box>
       </Box>
 
-      {/* summary */}
-      <Paper
-        variant="outlined"
-        sx={{ mx: 2, mt: 2, p: 1.5, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', textAlign: 'center' }}
-      >
-        <Stat label="Pakete" value={String(summary.packages)} />
-        <Stat label="Gewicht" value={formatWeight(summary.weightG)} />
-        <Stat
-          label="Wert"
-          value={formatEuro(summary.valueCents)}
-          hint={summary.unpriced ? `${summary.unpriced} ohne Preis` : undefined}
-        />
-      </Paper>
 
       {/* grouped list */}
       {groups.length === 0 ? (
@@ -253,7 +231,7 @@ export function InventoryView() {
         </Box>
       ) : (
         <>
-          <List sx={{ pt: 0 }}>
+          <List sx={{ pt: 1 }}>
             {groups.map(g => {
               const closed = isCollapsed(g.key);
               return (
@@ -390,10 +368,29 @@ function ItemRow({
   const lookup = useLookup();
   const animal = lookup.animalName(item);
   const value = lookup.value(item);
+  // nothing left to take: every package is reserved
+  const fullyReserved = item.reservations.length > 0 && freeCount(item) === 0;
   return (
-    <ListItemButton selected={selected} onClick={onClick} sx={{ px: 2 }}>
+    <ListItemButton
+      selected={selected}
+      onClick={onClick}
+      aria-label={fullyReserved ? `${animal} · ${lookup.partName(item)}, alles reserviert` : undefined}
+      sx={{
+        px: 2,
+        ...(fullyReserved && {
+          bgcolor: 'action.hover',
+          '& .MuiListItemText-root, & .item-value': { opacity: 0.55 },
+        }),
+      }}>
       <ListItemAvatar sx={{ minWidth: 52 }}>
-        <Avatar sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 700, width: 40, height: 40 }}>
+        <Avatar
+          sx={{
+            bgcolor: fullyReserved ? 'action.disabled' : 'primary.main',
+            color: 'primary.contrastText',
+            fontWeight: 700,
+            width: 40,
+            height: 40,
+          }}>
           {animal.slice(0, 1).toUpperCase()}
         </Avatar>
       </ListItemAvatar>
@@ -403,14 +400,24 @@ function ItemRow({
         slotProps={{ primary: { sx: { fontWeight: 600 }, noWrap: true }, secondary: { noWrap: true } }}
       />
       <Box sx={{ textAlign: 'right', ml: 1, flexShrink: 0 }}>
-        <Typography sx={{ fontWeight: 600 }}>{value === null ? '–' : formatEuro(value)}</Typography>
-        {item.reservedFor && (
+        <Typography className="item-value" sx={{ fontWeight: 600 }}>
+          {value === null ? '–' : formatEuro(value)}
+        </Typography>
+        {item.reservations.length > 0 && (
           <Chip
             size="small"
             color="secondary"
             variant="outlined"
-            label={item.reservedFor}
-            sx={{ mt: 0.5, maxWidth: 110, height: 22 }}
+            label={
+              fullyReserved
+                ? item.reservations.length === 1
+                  ? `alles für ${item.reservations[0].name}`
+                  : 'alles reserviert'
+                : item.reservations.length === 1
+                  ? `${item.reservations[0].name} · ${item.reservations[0].count}`
+                  : `${reservedCount(item)} reserviert`
+            }
+            sx={{ mt: 0.5, maxWidth: 130, height: 22 }}
           />
         )}
       </Box>
@@ -422,22 +429,6 @@ const location = (item: Item, withFreezer: boolean, freezerName: (id: string) =>
   const drawer = item.drawer === null ? 'ohne Schublade' : `Schublade ${item.drawer}`;
   return withFreezer ? `${freezerName(item.freezerId)}, ${drawer}` : drawer;
 };
-
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <Box>
-      <Typography variant="caption" color="text.secondary">
-        {label}
-      </Typography>
-      <Typography sx={{ fontWeight: 700 }}>{value}</Typography>
-      {hint && (
-        <Typography variant="caption" color="warning.main">
-          {hint}
-        </Typography>
-      )}
-    </Box>
-  );
-}
 
 function LoadingList() {
   return (

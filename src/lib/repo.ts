@@ -15,7 +15,8 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { firestore } from './firebase';
-import type { Item, ItemFormOutput, Part } from './schema';
+import { SCHEMA_VERSION, type Item, type ItemFormOutput, type Part } from './schema';
+import { freeCount } from './format';
 
 const db = () => firestore();
 const hpath = (hid: string, ...rest: string[]) => ['households', hid, ...rest].join('/');
@@ -32,7 +33,7 @@ const itemFields = (v: ItemFormOutput) => ({
   weightPerPackageG: v.weightPerPackageG,
   count: v.count,
   frozenAt: Timestamp.fromDate(v.frozenAt),
-  reservedFor: v.reservedFor,
+  reservations: v.reservations,
 });
 
 export const createItem = (hid: string, uid: string, v: ItemFormOutput) =>
@@ -49,11 +50,39 @@ export const updateItem = (hid: string, id: string, v: ItemFormOutput) =>
 export const moveItem = (hid: string, id: string, freezerId: string, drawer: number | null) =>
   updateDoc(doc(db(), hpath(hid, 'items', id)), { freezerId, drawer, updatedAt: serverTimestamp() });
 
-// Take one package out; the last one removes the entry.
-export const takeOne = (hid: string, item: Item) =>
-  item.count <= 1
+// Take one free (unreserved) package out; the last one removes the entry.
+export const takeOne = (hid: string, item: Item) => {
+  if (freeCount(item) < 1) return Promise.reject(new Error('Alle Pakete sind reserviert.'));
+  return item.count <= 1
     ? deleteItem(hid, item.id)
     : updateDoc(doc(db(), hpath(hid, 'items', item.id)), { count: item.count - 1, updatedAt: serverTimestamp() });
+};
+
+// Hand one reserved package to the person it was reserved for.
+export const handOut = (hid: string, item: Item, name: string) => {
+  const reservations = item.reservations
+    .map(r => (r.name === name ? { ...r, count: r.count - 1 } : r))
+    .filter(r => r.count > 0);
+  return item.count <= 1
+    ? deleteItem(hid, item.id)
+    : updateDoc(doc(db(), hpath(hid, 'items', item.id)), { count: item.count - 1, reservations, updatedAt: serverTimestamp() });
+};
+
+// Put packages aside for someone (adds to an existing reservation with the same name).
+export const reserve = (hid: string, item: Item, name: string, count: number) => {
+  const key = name.toLocaleLowerCase('de');
+  const existing = item.reservations.some(r => r.name.toLocaleLowerCase('de') === key);
+  const reservations = existing
+    ? item.reservations.map(r => (r.name.toLocaleLowerCase('de') === key ? { ...r, count: r.count + count } : r))
+    : [...item.reservations, { name, count }];
+  return updateDoc(doc(db(), hpath(hid, 'items', item.id)), { reservations, updatedAt: serverTimestamp() });
+};
+
+export const cancelReservation = (hid: string, item: Item, name: string) =>
+  updateDoc(doc(db(), hpath(hid, 'items', item.id)), {
+    reservations: item.reservations.filter(r => r.name !== name),
+    updatedAt: serverTimestamp(),
+  });
 
 export const deleteItem = (hid: string, id: string) => writeBatch(db()).delete(doc(db(), hpath(hid, 'items', id))).commit();
 
@@ -117,7 +146,7 @@ export const createHousehold = async (user: { uid: string; displayName: string |
     memberIds: [user.uid],
     memberProfiles: { [user.uid]: { displayName: user.displayName, photoURL: user.photoURL } },
     createdAt: serverTimestamp(),
-    schemaVersion: 2,
+    schemaVersion: SCHEMA_VERSION,
   });
   batch.set(doc(db(), 'users', user.uid), { householdIds: arrayUnion(ref.id), activeHouseholdId: ref.id }, { merge: true });
   await batch.commit();

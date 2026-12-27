@@ -37,7 +37,7 @@ service cloud.firestore {
         && isName(request.resource.data.name)
         && request.resource.data.ownerId == uid()
         && request.resource.data.memberIds == [uid()]
-        && request.resource.data.schemaVersion == 2
+        && request.resource.data.schemaVersion == 3
         && request.resource.data.createdAt == request.time;
 
       allow update: if signedIn() && uid() in resource.data.memberIds && (ownerUpdate() || leave() || ownProfile());
@@ -96,14 +96,15 @@ service cloud.firestore {
 
     function validItem(d) {
       return d.keys().hasOnly(['freezerId', 'drawer', 'animalId', 'partId', 'unit', 'weightPerPackageG', 'count',
-                               'frozenAt', 'reservedFor', 'createdAt', 'updatedAt', 'createdBy'])
+                               'frozenAt', 'reservations', 'createdAt', 'updatedAt', 'createdBy'])
         && d.freezerId is string && d.animalId is string && d.partId is string
         && (d.get('drawer', null) == null || (d.get('drawer', null) is int && d.drawer >= 1 && d.drawer <= 50))
         && d.unit in ['weight', 'count']
         && (d.get('weightPerPackageG', null) == null || (isNumber(d.weightPerPackageG) && d.weightPerPackageG >= 0))
         && d.count is int && d.count >= 0 && d.count <= 10000
         && d.frozenAt is timestamp
-        && optString(d, 'reservedFor', 255);
+        // schema 3: [{ name, count }], sum <= count is checked by the app (rules cannot loop over lists)
+        && d.get('reservations', []) is list && d.get('reservations', []).size() <= 20;
     }
   }
 }

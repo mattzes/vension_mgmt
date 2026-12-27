@@ -14,6 +14,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useData } from '@/components/DataProvider';
 import { useFeedback } from '@/components/Feedback';
 import { Sheet } from '@/components/Sheet';
+import { Summary } from '@/components/Summary';
 import { NumberStepper } from '@/components/Stepper';
 import { useLookup } from '@/hooks/useLookup';
 import { formatEuro, formatWeight, totalWeightG } from '@/lib/format';
@@ -35,6 +36,12 @@ export function FreezersView() {
           Truhe
         </Button>
       </Box>
+
+      {freezers.length > 0 && (
+        <Box sx={{ mb: 2 }}>
+          <Summary items={items} />
+        </Box>
+      )}
 
       {freezers.length === 0 && (
         <Box sx={{ textAlign: 'center', py: 6 }}>

@@ -8,6 +8,11 @@
 // invites/{code}                      server only
 //
 // Money is stored in integer cents, weights in integer grams.
+//
+// Schema versions (households/{hid}.schemaVersion). Every change to the stored shape needs a migration
+// script in scripts/ and a version bump; see CLAUDE.md "Data structure changes".
+//   2  v1 -> v2 (scripts/migrate-v2.mjs)
+//   3  items.reservedFor: string | null  ->  items.reservations: { name, count }[]  (scripts/migrate-v3-reservations.mjs)
 import { z } from 'zod';
 import { parseEuroToCents } from './price';
 import type { Timestamp } from 'firebase/firestore';
@@ -28,8 +33,10 @@ export type Household = {
   ownerId: string;
   memberIds: string[];
   memberProfiles?: Record<string, MemberProfile>;
-  schemaVersion: 2;
+  schemaVersion: number;
 };
+
+export const SCHEMA_VERSION = 3;
 
 export type Freezer = { id: string; name: string; drawerCount: number; sortOrder: number };
 
@@ -47,9 +54,13 @@ export type Item = {
   weightPerPackageG: number | null;
   count: number;
   frozenAt: Timestamp;
-  reservedFor: string | null;
+  // packages put aside for someone; the sum never exceeds count, the rest is free
+  reservations: Reservation[];
   createdBy: string;
 };
+
+export type Reservation = { name: string; count: number };
+export const MAX_RESERVATIONS = 20;
 
 export const MAX_DRAWERS = 50;
 
@@ -92,9 +103,28 @@ export const itemFormSchema = z
     weight: z.string(),
     count: z.coerce.number('Bitte gib eine Anzahl an.').int('Bitte gib eine ganze Zahl an.').min(1, 'Mindestens 1.').max(10000),
     month: z.string().regex(/^\d{4}-\d{2}$/, 'Bitte wähle einen Monat.'),
-    reservedFor: z.string().trim().max(255, 'Bitte höchstens 255 Zeichen.'),
+    reservations: z
+      .array(z.object({ name: name('einen Namen'), count: z.number().int().min(1, 'Mindestens 1.') }))
+      .max(MAX_RESERVATIONS, `Höchstens ${MAX_RESERVATIONS} Reservierungen.`),
   })
   .transform((v, ctx) => {
+    // same name twice -> one reservation
+    const merged = new Map<string, Reservation>();
+    for (const r of v.reservations) {
+      const key = r.name.toLocaleLowerCase('de');
+      const prev = merged.get(key);
+      merged.set(key, prev ? { name: prev.name, count: prev.count + r.count } : { name: r.name, count: r.count });
+    }
+    const reservations = [...merged.values()];
+    const reserved = reservations.reduce((n, r) => n + r.count, 0);
+    if (reserved > v.count) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['reservations'],
+        message: `Reserviert sind ${reserved}, es sind aber nur ${v.count} ${v.unit === 'count' ? 'Stück' : 'Pakete'} da.`,
+      });
+      return z.NEVER;
+    }
     let weightPerPackageG: number | null = null;
     const w = v.weight.trim().replace(',', '.');
     if (w !== '') {
@@ -118,7 +148,7 @@ export const itemFormSchema = z
       weightPerPackageG,
       count: v.count,
       frozenAt: new Date(year, month - 1, 1),
-      reservedFor: v.reservedFor === '' ? null : v.reservedFor,
+      reservations,
     };
   });
 

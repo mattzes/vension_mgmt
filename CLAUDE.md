@@ -98,6 +98,34 @@ Server only: `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (with `\n` escaped;
 12. Any Google account can sign in and create data, with no allowlist. Confirm that this is intended.
 13. Smaller items: there are no transactions (freezer delete with its items, the price check-then-write in `price` POST/PUT). `freezer/withItems` runs one item query per freezer (N+1). The `animalParts` uniqueness per `(name, userId)` is only enforced by reads.
 
+## Data structure changes (always with a migration)
+
+**Production holds real data. Every change to the stored shape of a Firestore document needs a migration; never change the shape only in the app code.** This covers adding a required field, renaming, removing, changing a type or splitting a field.
+
+1. Bump `SCHEMA_VERSION` in `src/lib/schema.ts` and add a line to the version list at the top of that file.
+2. Write the conversion as a pure function in `scripts/migration/<name>.mjs` with `node:test` tests next to it. Map old data losslessly; report inconsistent data as an error instead of guessing.
+3. Write `scripts/migrate-v<N>-<name>.mjs` on the pattern of `migrate-v3-reservations.mjs`:
+   - dry run by default, `--commit` to write;
+   - idempotent;
+   - writes per household in batches, together with the `schemaVersion` bump;
+   - writes a report to `backups/`;
+   - re-reads and compares every changed document;
+   - on production, refuses to run without `--backup=` (`scripts/lib/backup-guard.mjs`).
+4. Update `firestore.rules` (`validItem`, etc.) and `scripts/test-rules.mjs`. Keep `scripts/verify-v2.mjs` working with the new shape.
+5. Order on every environment:
+   1. backup;
+   2. migration dry run;
+   3. `--commit`;
+   4. deploy the rules;
+   5. deploy the app.
+
+   New rules can take about a minute to become active. Old clients break on the new rules, so deploy rules and app close together.
+6. Test on dev first (a copy of prod via `restore-firestore.mjs`). On production, only with the user's explicit approval.
+
+Schema history:
+- **2:** the v1 → v2 household model.
+- **3:** `items.reservedFor` → `items.reservations: { name, count }[]`. The sum must not exceed `count` (checked by the app). An old reservation becomes one reservation covering the whole entry.
+
 ## Maintenance scripts (`scripts/`, firebase-admin, plain Node)
 
 Firebase projects: `.env.local` → **dev** (`dev-vension-mgmt`). Production (`vension-mgmt`) credentials live only in Vercel; pull them with `vercel env pull .env.prod.local --environment=production` (git-ignored, never print it). On Node 26 every script needs `--require ./scripts/lib/node26-compat.cjs` until firebase-admin is upgraded.
@@ -107,10 +135,11 @@ R="--require ./scripts/lib/node26-compat.cjs"
 node $R --env-file=<env> scripts/backup-firestore.mjs        # read-only JSON dump -> backups/<project>_firestore-<ts>.json (+ .sha256)
 node $R --env-file=<env> scripts/restore-firestore.mjs <backup.json> [--replace] [--commit]  # dry run by default; verifies every doc
 node $R --env-file=<env> scripts/deploy-rules.mjs [--dry-run]  # firestore.rules via REST, backs up active rules first
-node $R --env-file=.env.local scripts/test-rules.mjs          # 42 allow/deny checks with temporary test users (never prod)
+node $R --env-file=.env.local scripts/test-rules.mjs          # 46 allow/deny checks with temporary test users (never prod)
 node $R --env-file=<env> scripts/analyze-prod.mjs            # read-only data report
 node $R --env-file=<env> scripts/migrate-v2.mjs [--source=firestore|<backup.json>] [--owner-map=a:b] [--anonymize] [--commit] [--backup=<file>] [--reset]
 node $R --env-file=<env> scripts/verify-v2.mjs  [--source=firestore|<backup.json>]
+node $R --env-file=<env> scripts/migrate-v3-reservations.mjs [--commit] [--backup=<file>]  # schema 2 -> 3, idempotent, self-verifying
 node --test scripts/migration/                               # unit tests of the v1 -> v2 transform
 ```
 

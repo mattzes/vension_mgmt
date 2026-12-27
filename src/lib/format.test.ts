@@ -1,7 +1,7 @@
 // Run with: npm test (node --test, native TypeScript type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { itemValueCents, formatQuantity, formatWeight, totalWeightG, centsToInput, toMonthInput } from './format.ts';
+import { itemValueCents, formatQuantity, formatWeight, totalWeightG, centsToInput, toMonthInput, reservedCount, freeCount } from './format.ts';
 import { parseEuroToCents } from './price.ts';
 
 test('value: weight × count / 1000 × price per kg', () => {
@@ -38,4 +38,12 @@ test('euro input parsing', () => {
   assert.equal(parseEuroToCents(''), null);
   assert.ok(Number.isNaN(parseEuroToCents('12,505')));
   assert.ok(Number.isNaN(parseEuroToCents('abc')));
+});
+
+test('reservations: reserved and free packages', () => {
+  const item = { count: 5, reservations: [{ name: 'Opa', count: 2 }, { name: 'Anna', count: 1 }] };
+  assert.equal(reservedCount(item), 3);
+  assert.equal(freeCount(item), 2);
+  assert.equal(freeCount({ count: 1, reservations: [] }), 1);
+  assert.equal(freeCount({ count: 1, reservations: [{ name: 'X', count: 3 }] }), 0);
 });

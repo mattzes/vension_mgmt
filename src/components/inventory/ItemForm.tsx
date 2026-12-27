@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
@@ -15,7 +15,8 @@ import { useFeedback } from '@/components/Feedback';
 import { Sheet } from '@/components/Sheet';
 import { NumberStepper } from '@/components/Stepper';
 import { createItem, updateItem } from '@/lib/repo';
-import { fieldErrors, itemFormSchema, type Item, type Unit } from '@/lib/schema';
+import { fieldErrors, itemFormSchema, type Item, type Reservation, type Unit } from '@/lib/schema';
+import { ReservationsEditor } from './ReservationsEditor';
 import { toMonthInput } from '@/lib/format';
 
 type Draft = {
@@ -27,7 +28,7 @@ type Draft = {
   weight: string;
   count: number;
   month: string;
-  reservedFor: string;
+  reservations: Reservation[];
 };
 
 
@@ -40,7 +41,7 @@ const fromItem = (i: Item): Draft => ({
   weight: i.weightPerPackageG === null ? '' : String(i.weightPerPackageG),
   count: i.count,
   month: toMonthInput(i.frozenAt.toDate()),
-  reservedFor: i.reservedFor ?? '',
+  reservations: i.reservations,
 });
 
 type Props = {
@@ -57,7 +58,7 @@ export function ItemForm(props: Props) {
 }
 
 function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
-  const { household, freezers, animals } = useData();
+  const { household, freezers, animals, items } = useData();
   const { user } = useAuth();
   const { notify, run } = useFeedback();
   const [draft, setDraft] = useState<Draft>(() =>
@@ -72,7 +73,7 @@ function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
           weight: '',
           count: 1,
           month: toMonthInput(new Date()),
-          reservedFor: '',
+          reservations: [],
         }
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -82,6 +83,8 @@ function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
   };
 
   const freezer = freezers.find(f => f.id === draft.freezerId);
+  // names reserved for before in this household, most used first
+  const reservationNames = useReservationNames(items);
   const animal = animals.find(a => a.id === draft.animalId);
   const parts = animal ? Object.entries(animal.parts).sort(([, a], [, b]) => a.name.localeCompare(b.name, 'de')) : [];
 
@@ -102,7 +105,7 @@ function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
     notify(item ? 'Eintrag gespeichert' : 'Eintrag angelegt', { severity: 'success' });
     if (another) {
       // keep where/what/when, reset the package details
-      setDraft(d => ({ ...d, partId: '', weight: '', count: 1, reservedFor: '' }));
+      setDraft(d => ({ ...d, partId: '', weight: '', count: 1, reservations: [] }));
       setErrors({});
     } else onClose();
   };
@@ -214,14 +217,23 @@ function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
           />
         )}
 
-        <TextField
-          label="Reserviert für (optional)"
-          value={draft.reservedFor}
-          onChange={e => set('reservedFor', e.target.value)}
-          error={Boolean(errors.reservedFor)}
-          helperText={errors.reservedFor}
+        <ReservationsEditor
+          value={draft.reservations}
+          onChange={v => set('reservations', v)}
+          total={draft.count}
+          unitLabel={draft.unit === 'count' ? 'Stück' : 'Pakete'}
+          suggestions={reservationNames}
+          error={errors.reservations}
         />
       </Stack>
     </Sheet>
   );
+}
+
+export function useReservationNames(items: Item[]) {
+  return useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const i of items) for (const r of i.reservations) counts.set(r.name, (counts.get(r.name) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de')).map(([n]) => n);
+  }, [items]);
 }
