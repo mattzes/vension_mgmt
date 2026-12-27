@@ -134,6 +134,29 @@ function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
         </>
       }>
       <Stack spacing={3} sx={{ pt: 1 }}>
+        {freezers.length > 1 && (
+          <ChipSelect
+            label="Truhe"
+            value={draft.freezerId}
+            onChange={v => {
+              set('freezerId', v);
+              set('drawer', null);
+            }}
+            options={freezers.map(f => ({ value: f.id, label: f.name }))}
+            error={errors.freezerId}
+          />
+        )}
+
+        {freezer && freezer.drawerCount > 0 && (
+          <ChipSelect<number | null>
+            label="Schublade"
+            value={draft.drawer}
+            onChange={v => set('drawer', v)}
+            options={[{ value: null, label: 'Ohne' }, ...Array.from({ length: freezer.drawerCount }, (_, i) => ({ value: i + 1, label: String(i + 1) }))]}
+            error={errors.drawer}
+          />
+        )}
+
         <ChipSelect
           label="Tierart"
           value={draft.animalId}
@@ -175,7 +198,12 @@ function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
         </div>
 
         <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>
-          <NumberStepper label={draft.unit === 'count' ? 'Stück' : 'Pakete'} value={draft.count} onChange={v => set('count', v)} />
+          <NumberStepper
+            label={draft.unit === 'count' ? 'Stück' : 'Pakete'}
+            labelPosition="start"
+            value={draft.count}
+            onChange={v => set('count', v)}
+          />
           <TextField
             label={draft.unit === 'count' ? 'Gewicht je Stück (optional)' : 'Gewicht je Paket'}
             value={draft.weight}
@@ -186,7 +214,7 @@ function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
               htmlInput: { inputMode: 'numeric', pattern: '[0-9]*' },
               input: { endAdornment: <Typography color="text.secondary">g</Typography> },
             }}
-            sx={{ mt: 3.5 }}
+            sx={{ flex: 1, minWidth: 0 }}
           />
         </Stack>
 
@@ -199,29 +227,6 @@ function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
           helperText={errors.month}
           slotProps={{ inputLabel: { shrink: true } }}
         />
-
-        {freezers.length > 1 && (
-          <ChipSelect
-            label="Truhe"
-            value={draft.freezerId}
-            onChange={v => {
-              set('freezerId', v);
-              set('drawer', null);
-            }}
-            options={freezers.map(f => ({ value: f.id, label: f.name }))}
-            error={errors.freezerId}
-          />
-        )}
-
-        {freezer && freezer.drawerCount > 0 && (
-          <ChipSelect<number | null>
-            label="Schublade"
-            value={draft.drawer}
-            onChange={v => set('drawer', v)}
-            options={[{ value: null, label: 'Ohne' }, ...Array.from({ length: freezer.drawerCount }, (_, i) => ({ value: i + 1, label: String(i + 1) }))]}
-            error={errors.drawer}
-          />
-        )}
 
         <Box>
           <FormControlLabel

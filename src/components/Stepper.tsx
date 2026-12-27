@@ -6,13 +6,32 @@ import Typography from '@mui/material/Typography';
 import AddRounded from '@mui/icons-material/AddRounded';
 import RemoveRounded from '@mui/icons-material/RemoveRounded';
 
-export function NumberStepper({ label, value, onChange, min = 1, max = 999 }: { label: string; value: number; onChange: (v: number) => void; min?: number; max?: number }) {
+type Props = {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  min?: number;
+  max?: number;
+  // 'top': label above (default); 'start': label left of the stepper in one row, stepper as tall as a TextField
+  labelPosition?: 'top' | 'start';
+};
+
+export function NumberStepper({ label, value, onChange, min = 1, max = 999, labelPosition = 'top' }: Props) {
+  const inline = labelPosition === 'start';
   return (
-    <Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontWeight: 500 }}>
+    <Box sx={inline ? { display: 'flex', alignItems: 'center', gap: 1.5, flexShrink: 0 } : undefined}>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: inline ? 0 : 1, fontWeight: 500 }}>
         {label}
       </Typography>
-      <Box sx={{ display: 'inline-flex', alignItems: 'center', border: 1, borderColor: 'divider', borderRadius: 3 }}>
+      <Box
+        sx={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          border: 1,
+          borderColor: 'divider',
+          borderRadius: 3,
+          ...(inline && { height: 56, boxSizing: 'border-box' }),
+        }}>
         <IconButton aria-label={`${label} verringern`} onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} sx={{ width: 48, height: 48 }}>
           <RemoveRounded />
         </IconButton>
