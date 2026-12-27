@@ -64,8 +64,8 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
 
   const giveOut = (name: string) => {
     const before = item;
-    run(handOut(hid, item, name), 'Konnte nicht ausgegeben werden.');
-    notify(`${title}: 1 an ${name} ausgegeben`, { undo: () => run(restoreItem(hid, before)) });
+    run(handOut(hid, item, name), 'Konnte nicht entnommen werden.');
+    notify(`${title}: 1 für ${name} entnommen`, { undo: () => run(restoreItem(hid, before)) });
     if (item.count <= 1) onDone();
   };
 
@@ -104,7 +104,7 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
       </Stack>
 
       {item.reservations.length > 0 && (
-        <Box sx={{ mb: 2, border: 1, borderColor: 'divider', borderRadius: 3, overflow: 'hidden' }}>
+        <Box sx={{ mb: 2, border: 1, borderColor: 'divider', borderRadius: '20px', overflow: 'hidden' }}>
           <Typography variant="body2" color="text.secondary" sx={{ px: 2, pt: 1.5, pb: 0.5, fontWeight: 500 }}>
             Reserviert
           </Typography>
@@ -116,8 +116,13 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
               <Typography color="text.secondary" sx={{ flexShrink: 0 }}>
                 {r.count} {r.count === 1 && item.unit === 'weight' ? 'Paket' : unitLabel}
               </Typography>
-              <Button size="small" startIcon={<OutputRounded />} onClick={() => giveOut(r.name)} sx={{ flexShrink: 0 }}>
-                1 ausgeben
+              <Button
+                size="small"
+                startIcon={<OutputRounded />}
+                onClick={() => giveOut(r.name)}
+                aria-label={`1 für ${r.name} entnehmen`}
+                sx={{ flexShrink: 0 }}>
+                1 entnehmen
               </Button>
               <IconButton aria-label={`Reservierung für ${r.name} aufheben`} onClick={() => cancel(r.name)} sx={{ flexShrink: 0 }}>
                 <CloseRounded />
