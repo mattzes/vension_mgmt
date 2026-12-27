@@ -73,7 +73,8 @@ export function InventoryView() {
     setSortChoice(s);
     localStorage.setItem(SORT_KEY, s);
   };
-  const [animalFilter, setAnimalFilter] = useState<string | null>(null);
+  // selected animals; empty = all. Ids of animals no longer in the inventory are ignored.
+  const [animalFilter, setAnimalFilter] = useState<string[]>([]);
   // collapsed groups (drawers or months), remembered per household on this device
   const [collapsedChoice, setCollapsedChoice] = useState<{ hid: string; keys: string[] } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -90,9 +91,10 @@ export function InventoryView() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const animalIds = new Set(animalFilter.filter(id => items.some(i => i.animalId === id)));
     return items.filter(i => {
       if (activeFreezer && i.freezerId !== activeFreezer.id) return false;
-      if (animalFilter && i.animalId !== animalFilter) return false;
+      if (animalIds.size > 0 && !animalIds.has(i.animalId)) return false;
       if (!q) return true;
       return [lookup.animalName(i), lookup.partName(i), ...i.reservations.map(r => r.name)].some(s => s.toLowerCase().includes(q));
     });
@@ -144,7 +146,9 @@ export function InventoryView() {
 
   const selected = items.find(i => i.id === selectedId) ?? null;
   const usedAnimals = animals.filter(a => items.some(i => i.animalId === a.id));
-  const activeAnimal = usedAnimals.find(a => a.id === animalFilter) ?? null;
+  const selectedAnimals = new Set(animalFilter.filter(id => usedAnimals.some(a => a.id === id)));
+  const toggleAnimal = (id: string) =>
+    setAnimalFilter(selectedAnimals.has(id) ? [...selectedAnimals].filter(a => a !== id) : [...selectedAnimals, id]);
   const openNew = () => setForm({ open: true, item: null });
   const openEdit = (item: Item) => setForm({ open: true, item });
 
@@ -189,18 +193,21 @@ export function InventoryView() {
         )}
         {usedAnimals.length > 1 && (
           <ChipRow label="Tierart">
-            {[{ id: null, name: 'Alle' }, ...usedAnimals].map(a => (
-              <Chip
-                key={a.id ?? ALL}
-                size="small"
-                label={a.name}
-                color={(activeAnimal?.id ?? null) === a.id ? 'secondary' : 'default'}
-                variant={(activeAnimal?.id ?? null) === a.id ? 'filled' : 'outlined'}
-                onClick={() => setAnimalFilter(a.id)}
-                aria-pressed={(activeAnimal?.id ?? null) === a.id}
-                sx={{ flexShrink: 0 }}
-              />
-            ))}
+            {[{ id: null, name: 'Alle' }, ...usedAnimals].map(a => {
+              const on = a.id === null ? selectedAnimals.size === 0 : selectedAnimals.has(a.id);
+              return (
+                <Chip
+                  key={a.id ?? ALL}
+                  size="small"
+                  label={a.name}
+                  color={on ? 'secondary' : 'default'}
+                  variant={on ? 'filled' : 'outlined'}
+                  onClick={() => (a.id === null ? setAnimalFilter([]) : toggleAnimal(a.id))}
+                  aria-pressed={on}
+                  sx={{ flexShrink: 0 }}
+                />
+              );
+            })}
           </ChipRow>
         )}
         <ChipRow label="Sortierung">
