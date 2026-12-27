@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import NextLink from 'next/link';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
@@ -144,6 +144,7 @@ export function InventoryView() {
 
   const selected = items.find(i => i.id === selectedId) ?? null;
   const usedAnimals = animals.filter(a => items.some(i => i.animalId === a.id));
+  const activeAnimal = usedAnimals.find(a => a.id === animalFilter) ?? null;
   const openNew = () => setForm({ open: true, item: null });
   const openEdit = (item: Item) => setForm({ open: true, item });
 
@@ -152,22 +153,8 @@ export function InventoryView() {
 
   const list = (
     <Box>
-      {/* filters */}
+      {/* search on top, then one outlined box per filter category and one for the sort order */}
       <Box sx={{ px: 2, pt: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-        {freezers.length > 1 && (
-          <Box sx={{ display: 'flex', gap: 1, overflowX: 'auto', mx: -2, px: 2, scrollbarWidth: 'none' }}>
-            {[{ id: ALL, name: 'Alle Truhen' }, ...freezers].map(f => (
-              <Chip
-                key={f.id}
-                label={f.name}
-                color={(activeFreezer?.id ?? ALL) === f.id ? 'primary' : 'default'}
-                variant={(activeFreezer?.id ?? ALL) === f.id ? 'filled' : 'outlined'}
-                onClick={() => chooseFreezer(f.id)}
-                sx={{ flexShrink: 0 }}
-              />
-            ))}
-          </Box>
-        )}
         <TextField
           size="small"
           placeholder="Suchen: Tier, Fleischart, Person"
@@ -184,29 +171,44 @@ export function InventoryView() {
             htmlInput: { 'aria-label': 'Suchen', type: 'search' },
           }}
         />
-        {usedAnimals.length > 1 && (
-          <Box sx={{ display: 'flex', gap: 1, overflowX: 'auto', mx: -2, px: 2, scrollbarWidth: 'none' }}>
-            {usedAnimals.map(a => (
+        {freezers.length > 1 && (
+          <ChipRow label="Truhe">
+            {[{ id: ALL, name: 'Alle' }, ...freezers].map(f => (
               <Chip
-                key={a.id}
+                key={f.id}
                 size="small"
-                label={a.name}
-                color={animalFilter === a.id ? 'secondary' : 'default'}
-                variant={animalFilter === a.id ? 'filled' : 'outlined'}
-                onClick={() => setAnimalFilter(animalFilter === a.id ? null : a.id)}
+                label={f.name}
+                color={(activeFreezer?.id ?? ALL) === f.id ? 'primary' : 'default'}
+                variant={(activeFreezer?.id ?? ALL) === f.id ? 'filled' : 'outlined'}
+                onClick={() => chooseFreezer(f.id)}
+                aria-pressed={(activeFreezer?.id ?? ALL) === f.id}
                 sx={{ flexShrink: 0 }}
               />
             ))}
-          </Box>
+          </ChipRow>
         )}
-        <Box
-          sx={{ display: 'flex', alignItems: 'center', gap: 1, overflowX: 'auto', mx: -2, px: 2, scrollbarWidth: 'none' }}
-        >
-          <SortRounded fontSize="small" color="action" sx={{ flexShrink: 0 }} aria-hidden />
+        {usedAnimals.length > 1 && (
+          <ChipRow label="Tierart">
+            {[{ id: null, name: 'Alle' }, ...usedAnimals].map(a => (
+              <Chip
+                key={a.id ?? ALL}
+                size="small"
+                label={a.name}
+                color={(activeAnimal?.id ?? null) === a.id ? 'secondary' : 'default'}
+                variant={(activeAnimal?.id ?? null) === a.id ? 'filled' : 'outlined'}
+                onClick={() => setAnimalFilter(a.id)}
+                aria-pressed={(activeAnimal?.id ?? null) === a.id}
+                sx={{ flexShrink: 0 }}
+              />
+            ))}
+          </ChipRow>
+        )}
+        <ChipRow label="Sortierung">
           {SORTS.map(o => (
             <Chip
               key={o.id}
               size="small"
+              icon={sort === o.id ? <SortRounded /> : undefined}
               label={o.label}
               color={sort === o.id ? 'primary' : 'default'}
               variant={sort === o.id ? 'filled' : 'outlined'}
@@ -215,9 +217,8 @@ export function InventoryView() {
               sx={{ flexShrink: 0 }}
             />
           ))}
-        </Box>
+        </ChipRow>
       </Box>
-
 
       {/* grouped list */}
       {groups.length === 0 ? (
@@ -459,6 +460,28 @@ function SetupHint({ noFreezers }: { noFreezers: boolean }) {
       <Button variant="contained" component={NextLink} href={noFreezers ? '/freezers' : '/prices'}>
         {noFreezers ? 'Truhe anlegen' : 'Preise anlegen'}
       </Button>
+    </Box>
+  );
+}
+
+// One filter category (or the sort order) in a subtle outlined box; the chips scroll sideways inside it.
+function ChipRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Box
+      role="group"
+      aria-label={label}
+      sx={{
+        display: 'flex',
+        gap: 1,
+        overflowX: 'auto',
+        scrollbarWidth: 'none',
+        p: 0.75,
+        border: 1,
+        borderColor: 'divider',
+        borderRadius: 2.5,
+      }}
+    >
+      {children}
     </Box>
   );
 }
