@@ -26,6 +26,9 @@ import AddRounded from '@mui/icons-material/AddRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import SortRounded from '@mui/icons-material/SortRounded';
+import LockRounded from '@mui/icons-material/LockRounded';
+import VisibilityOffRounded from '@mui/icons-material/VisibilityOffRounded';
+import VisibilityRounded from '@mui/icons-material/VisibilityRounded';
 import { useData } from '@/components/DataProvider';
 import { Sheet } from '@/components/Sheet';
 import { useLookup } from '@/hooks/useLookup';
@@ -37,6 +40,7 @@ import { ItemForm } from './ItemForm';
 const ALL = '__all__';
 const FREEZER_KEY = 'vension.inventory.freezer';
 const SORT_KEY = 'vension.inventory.sort';
+const SHOW_PRIVATE_KEY = 'vension.inventory.showPrivate';
 const COLLAPSED_KEY = 'vension.inventory.collapsed';
 
 const readCollapsed = (hid: string): string[] => {
@@ -75,6 +79,13 @@ export function InventoryView() {
     setSortChoice(s);
     localStorage.setItem(SORT_KEY, s);
   };
+  // show entries marked private, remembered on this device (default: shown)
+  const [showPrivateChoice, setShowPrivateChoice] = useState<boolean | null>(null);
+  const showPrivate = showPrivateChoice ?? localStorage.getItem(SHOW_PRIVATE_KEY) !== 'false';
+  const toggleShowPrivate = () => {
+    setShowPrivateChoice(!showPrivate);
+    localStorage.setItem(SHOW_PRIVATE_KEY, String(!showPrivate));
+  };
   // selected animals; empty = all. Ids of animals no longer in the inventory are ignored.
   const [animalFilter, setAnimalFilter] = useState<string[]>([]);
   // collapsed groups (drawers or months), remembered per household on this device
@@ -96,13 +107,14 @@ export function InventoryView() {
     const animalIds = new Set(animalFilter.filter(id => items.some(i => i.animalId === id)));
     return items.filter(i => {
       if (activeFreezer && i.freezerId !== activeFreezer.id) return false;
+      if (!showPrivate && i.private) return false;
       if (animalIds.size > 0 && !animalIds.has(i.animalId)) return false;
       if (!q) return true;
       return [lookup.animalName(i), lookup.partName(i), ...i.reservations.map(r => r.name)].some(s =>
         s.toLowerCase().includes(q)
       );
     });
-  }, [items, activeFreezer, animalFilter, search, lookup]);
+  }, [items, activeFreezer, animalFilter, search, lookup, showPrivate]);
 
   const groups = useMemo<Group[]>(() => {
     const byKey = new Map<string, Group>();
@@ -229,6 +241,15 @@ export function InventoryView() {
                 sx={{ flexShrink: 0 }}
               />
             ))}
+            <Chip
+              size="small"
+              icon={showPrivate ? <VisibilityRounded /> : <VisibilityOffRounded />}
+              label={showPrivate ? 'Private sichtbar' : 'Private ausgeblendet'}
+              variant={showPrivate ? 'outlined' : 'filled'}
+              onClick={toggleShowPrivate}
+              aria-pressed={!showPrivate}
+              sx={{ flexShrink: 0, ml: 'auto' }}
+            />
           </ChipRow>
         </Stack>
       </Box>
@@ -418,9 +439,20 @@ function ItemRow({
         slotProps={{ primary: { sx: { fontWeight: 600 }, noWrap: true }, secondary: { noWrap: true } }}
       />
       <Box sx={{ textAlign: 'right', ml: 1, flexShrink: 0 }}>
-        <Typography className="item-value" sx={{ fontWeight: 600 }}>
-          {value === null ? '–' : formatEuro(value)}
-        </Typography>
+        {item.private ? (
+          <Typography
+            className="item-value"
+            color="text.secondary"
+            sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}
+          >
+            <LockRounded fontSize="inherit" aria-hidden />
+            privat
+          </Typography>
+        ) : (
+          <Typography className="item-value" sx={{ fontWeight: 600 }}>
+            {value === null ? '–' : formatEuro(value)}
+          </Typography>
+        )}
         {item.reservations.length > 0 && (
           <Chip
             size="small"

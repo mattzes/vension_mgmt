@@ -12,6 +12,8 @@ import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import BookmarkAddRounded from '@mui/icons-material/BookmarkAddRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import EditRounded from '@mui/icons-material/EditRounded';
+import LockOpenRounded from '@mui/icons-material/LockOpenRounded';
+import LockRounded from '@mui/icons-material/LockRounded';
 import OutputRounded from '@mui/icons-material/OutputRounded';
 import SwapHorizRounded from '@mui/icons-material/SwapHorizRounded';
 import { ChipSelect } from '@/components/ChipSelect';
@@ -22,7 +24,7 @@ import { useLookup } from '@/hooks/useLookup';
 import Autocomplete from '@mui/material/Autocomplete';
 import { NumberStepper } from '@/components/Stepper';
 import { formatEuro, formatMonth, formatQuantity, formatWeight, freeCount } from '@/lib/format';
-import { cancelReservation, deleteItem, handOut, moveItem, reserve, restoreItem, takeOne } from '@/lib/repo';
+import { cancelReservation, deleteItem, handOut, moveItem, reserve, restoreItem, setPrivate, takeOne } from '@/lib/repo';
 import { MAX_RESERVATIONS, type Item } from '@/lib/schema';
 import { useReservationNames } from './ItemForm';
 
@@ -73,6 +75,14 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
     notify(`Reservierung für ${name} aufgehoben`, { undo: () => run(restoreItem(hid, before)) });
   };
 
+  const togglePrivate = () => {
+    const next = !item.private;
+    run(setPrivate(hid, item, next), 'Konnte nicht geändert werden.');
+    notify(next ? `${title} ist jetzt privat` : `${title} steht wieder zum Verkauf`, {
+      undo: () => run(setPrivate(hid, item, !next)),
+    });
+  };
+
   const remove = () => {
     const before = item;
     run(deleteItem(hid, item.id), 'Konnte nicht gelöscht werden.');
@@ -87,6 +97,7 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
       </Typography>
       <Stack direction="row" spacing={1} sx={{ mt: 1, mb: 2, flexWrap: 'wrap', rowGap: 1 }}>
         <Chip size="small" label={formatQuantity(item)} />
+        {item.private && <Chip size="small" icon={<LockRounded />} label="Privat" />}
         {item.reservations.length > 0 && (
           <Chip size="small" color={free ? 'default' : 'secondary'} variant="outlined" label={free ? `${free} frei` : 'alles reserviert'} />
         )}
@@ -126,19 +137,33 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
         label={item.unit === 'count' ? 'Preis pro Stück' : 'Preis pro kg'}
         value={price === null ? 'kein Preis' : formatEuro(price)}
       />
-      <Row label="Wert" value={value === null ? '–' : formatEuro(value)} />
+      <Row label="Wert" value={item.private ? 'privat, nicht zum Verkauf' : value === null ? '–' : formatEuro(value)} />
 
       <Stack spacing={1} sx={{ mt: 3 }}>
         <Button variant="contained" size="large" startIcon={<OutputRounded />} onClick={takeOut} disabled={free < 1}>
           {free < 1 ? 'Alles reserviert' : item.reservations.length ? '1 freies entnehmen' : '1 entnehmen'}
         </Button>
+        {!item.private && (
+          <Button
+            variant="outlined"
+            startIcon={<BookmarkAddRounded />}
+            onClick={() => setReserving(true)}
+            disabled={free < 1 || item.reservations.length >= MAX_RESERVATIONS}>
+            Reservieren
+          </Button>
+        )}
         <Button
           variant="outlined"
-          startIcon={<BookmarkAddRounded />}
-          onClick={() => setReserving(true)}
-          disabled={free < 1 || item.reservations.length >= MAX_RESERVATIONS}>
-          Reservieren
+          startIcon={item.private ? <LockOpenRounded /> : <LockRounded />}
+          onClick={togglePrivate}
+          disabled={!item.private && item.reservations.length > 0}>
+          {item.private ? 'Zum Verkauf freigeben' : 'Als privat markieren'}
         </Button>
+        {!item.private && item.reservations.length > 0 && (
+          <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
+            Privat geht erst, wenn nichts mehr reserviert ist.
+          </Typography>
+        )}
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" sx={{ flex: 1 }} startIcon={<SwapHorizRounded />} onClick={() => setMoving(true)}>
             Verschieben

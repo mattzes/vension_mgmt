@@ -1,8 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
@@ -29,6 +32,7 @@ type Draft = {
   count: number;
   month: string;
   reservations: Reservation[];
+  private: boolean;
 };
 
 
@@ -42,6 +46,7 @@ const fromItem = (i: Item): Draft => ({
   count: i.count,
   month: toMonthInput(i.frozenAt.toDate()),
   reservations: i.reservations,
+  private: i.private,
 });
 
 type Props = {
@@ -74,6 +79,7 @@ function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
           count: 1,
           month: toMonthInput(new Date()),
           reservations: [],
+          private: false,
         }
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -217,14 +223,29 @@ function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
           />
         )}
 
-        <ReservationsEditor
-          value={draft.reservations}
-          onChange={v => set('reservations', v)}
-          total={draft.count}
-          unitLabel={draft.unit === 'count' ? 'Stück' : 'Pakete'}
-          suggestions={reservationNames}
-          error={errors.reservations}
-        />
+        <Box>
+          <FormControlLabel
+            control={<Switch checked={draft.private} onChange={e => set('private', e.target.checked)} />}
+            label="Privat – nicht zum Verkauf"
+          />
+          {errors.private && (
+            <Typography color="error" variant="body2">
+              {errors.private}
+            </Typography>
+          )}
+        </Box>
+
+        {/* private entries can't be reserved; existing reservations stay visible so they can be removed */}
+        {(!draft.private || draft.reservations.length > 0) && (
+          <ReservationsEditor
+            value={draft.reservations}
+            onChange={v => set('reservations', v)}
+            total={draft.count}
+            unitLabel={draft.unit === 'count' ? 'Stück' : 'Pakete'}
+            suggestions={reservationNames}
+            error={errors.reservations}
+          />
+        )}
       </Stack>
     </Sheet>
   );

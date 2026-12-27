@@ -7,10 +7,11 @@ import type { Animal, Freezer, Household, Item, UserDoc } from '@/lib/schema';
 
 // Reading is tolerant of a not-yet-migrated v2 item (reservedFor); writing needs schema v3.
 const toItem = (id: string, data: Record<string, unknown>): Item => {
-  const { reservedFor, reservations, ...rest } = data;
+  const { reservedFor, reservations, private: isPrivate, ...rest } = data;
   return {
     id,
     ...rest,
+    private: isPrivate === true,
     reservations: Array.isArray(reservations)
       ? reservations
       : typeof reservedFor === 'string' && reservedFor

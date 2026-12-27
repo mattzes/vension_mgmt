@@ -34,6 +34,7 @@ const itemFields = (v: ItemFormOutput) => ({
   count: v.count,
   frozenAt: Timestamp.fromDate(v.frozenAt),
   reservations: v.reservations,
+  private: v.private,
 });
 
 export const createItem = (hid: string, uid: string, v: ItemFormOutput) =>
@@ -70,12 +71,19 @@ export const handOut = (hid: string, item: Item, name: string) => {
 
 // Put packages aside for someone (adds to an existing reservation with the same name).
 export const reserve = (hid: string, item: Item, name: string, count: number) => {
+  if (item.private) return Promise.reject(new Error('Private Einträge können nicht reserviert werden.'));
   const key = name.toLocaleLowerCase('de');
   const existing = item.reservations.some(r => r.name.toLocaleLowerCase('de') === key);
   const reservations = existing
     ? item.reservations.map(r => (r.name.toLocaleLowerCase('de') === key ? { ...r, count: r.count + count } : r))
     : [...item.reservations, { name, count }];
   return updateDoc(doc(db(), hpath(hid, 'items', item.id)), { reservations, updatedAt: serverTimestamp() });
+};
+
+// Private entries are not for sale; only an entry without reservations can be made private.
+export const setPrivate = (hid: string, item: Item, value: boolean) => {
+  if (value && item.reservations.length) return Promise.reject(new Error('Entferne erst die Reservierungen.'));
+  return updateDoc(doc(db(), hpath(hid, 'items', item.id)), { private: value, updatedAt: serverTimestamp() });
 };
 
 export const cancelReservation = (hid: string, item: Item, name: string) =>

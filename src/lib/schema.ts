@@ -13,6 +13,7 @@
 // script in scripts/ and a version bump; see CLAUDE.md "Data structure changes".
 //   2  v1 -> v2 (scripts/migrate-v2.mjs)
 //   3  items.reservedFor: string | null  ->  items.reservations: { name, count }[]  (scripts/migrate-v3-reservations.mjs)
+//   4  items.private: boolean, kept for the household, not for sale (scripts/migrate-v4-private.mjs)
 import { z } from 'zod';
 import { parseEuroToCents } from './price';
 import type { Timestamp } from 'firebase/firestore';
@@ -36,7 +37,7 @@ export type Household = {
   schemaVersion: number;
 };
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export type Freezer = { id: string; name: string; drawerCount: number; sortOrder: number };
 
@@ -56,6 +57,8 @@ export type Item = {
   frozenAt: Timestamp;
   // packages put aside for someone; the sum never exceeds count, the rest is free
   reservations: Reservation[];
+  // kept for the household: not for sale, so no value and no reservations
+  private: boolean;
   createdBy: string;
 };
 
@@ -106,6 +109,7 @@ export const itemFormSchema = z
     reservations: z
       .array(z.object({ name: name('einen Namen'), count: z.number().int().min(1, 'Mindestens 1.') }))
       .max(MAX_RESERVATIONS, `Höchstens ${MAX_RESERVATIONS} Reservierungen.`),
+    private: z.boolean(),
   })
   .transform((v, ctx) => {
     // same name twice -> one reservation
@@ -116,6 +120,10 @@ export const itemFormSchema = z
       merged.set(key, prev ? { name: prev.name, count: prev.count + r.count } : { name: r.name, count: r.count });
     }
     const reservations = [...merged.values()];
+    if (v.private && reservations.length) {
+      ctx.addIssue({ code: 'custom', path: ['private'], message: 'Private Einträge können nicht reserviert sein. Entferne erst die Reservierungen.' });
+      return z.NEVER;
+    }
     const reserved = reservations.reduce((n, r) => n + r.count, 0);
     if (reserved > v.count) {
       ctx.addIssue({
@@ -149,6 +157,7 @@ export const itemFormSchema = z
       count: v.count,
       frozenAt: new Date(year, month - 1, 1),
       reservations,
+      private: v.private,
     };
   });
 

@@ -24,14 +24,14 @@ const errors = [];
 let reserved = 0;
 for (const h of (await db.collection('households').get()).docs) {
   const version = h.get('schemaVersion');
-  if (version !== FROM_VERSION && version !== TO_VERSION) { errors.push(`${h.id}: unexpected schemaVersion ${version}`); continue; }
+  if (!Number.isInteger(version) || version < FROM_VERSION) { errors.push(`${h.id}: unexpected schemaVersion ${version}`); continue; }
   const entry = { hid: h.id, ref: h.ref, version, items: [] };
   for (const d of (await h.ref.collection('items').get()).docs) {
     const { change, error } = migrateItemReservations(d.data());
     if (error) errors.push(`${h.id}/items/${d.id}: ${error}`);
     else if (change) { entry.items.push({ ref: d.ref, before: d.data(), change }); if (change.reservations.length) reserved++; }
   }
-  if (version === TO_VERSION && entry.items.length) errors.push(`${h.id}: schema ${TO_VERSION} but ${entry.items.length} items still in the old format`);
+  if (version >= TO_VERSION && entry.items.length) errors.push(`${h.id}: schema ${TO_VERSION} but ${entry.items.length} items still in the old format`);
   plan.push(entry);
 }
 

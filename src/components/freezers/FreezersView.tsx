@@ -55,7 +55,7 @@ export function FreezersView() {
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' } }}>
         {freezers.map(f => {
           const inside = items.filter(i => i.freezerId === f.id);
-          const value = inside.reduce((n, i) => n + (lookup.value(i) ?? 0), 0);
+          const value = inside.reduce((n, i) => n + (i.private ? 0 : (lookup.value(i) ?? 0)), 0);
           return (
             <Paper key={f.id} variant="outlined" sx={{ p: 2, cursor: 'pointer' }} onClick={() => setEdit({ freezer: f })} role="button" tabIndex={0}
               onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && setEdit({ freezer: f })}>
