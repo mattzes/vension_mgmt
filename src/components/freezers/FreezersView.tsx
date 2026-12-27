@@ -14,16 +14,15 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useData } from '@/components/DataProvider';
 import { useFeedback } from '@/components/Feedback';
 import { Sheet } from '@/components/Sheet';
-import { Summary } from '@/components/Summary';
+import { Summary, useItemValues } from '@/components/Summary';
 import { NumberStepper } from '@/components/Stepper';
-import { useLookup } from '@/hooks/useLookup';
 import { formatEuro, formatWeight, totalWeightG } from '@/lib/format';
 import { createFreezer, deleteFreezer, updateFreezer } from '@/lib/repo';
 import { freezerFormSchema, MAX_DRAWERS, type Freezer } from '@/lib/schema';
 
 export function FreezersView() {
   const { freezers, items } = useData();
-  const lookup = useLookup();
+  const values = useItemValues();
   const [edit, setEdit] = useState<{ freezer: Freezer | null } | null>(null);
 
   return (
@@ -55,7 +54,7 @@ export function FreezersView() {
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' } }}>
         {freezers.map(f => {
           const inside = items.filter(i => i.freezerId === f.id);
-          const value = inside.reduce((n, i) => n + (i.private ? 0 : (lookup.value(i) ?? 0)), 0);
+          const v = values(inside);
           return (
             <Paper key={f.id} variant="outlined" sx={{ p: 2, cursor: 'pointer' }} onClick={() => setEdit({ freezer: f })} role="button" tabIndex={0}
               onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && setEdit({ freezer: f })}>
@@ -68,7 +67,20 @@ export function FreezersView() {
               <Typography color="text.secondary" sx={{ mt: 1 }}>
                 {drawerText(f.drawerCount)} · {inside.reduce((n, i) => n + i.count, 0)} Pakete · {formatWeight(totalWeightG(inside))}
               </Typography>
-              <Typography sx={{ mt: 0.5, fontWeight: 600 }}>{formatEuro(value)}</Typography>
+              <Box sx={{ display: 'flex', gap: 3, mt: 1 }}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary">
+                    Verkaufswert
+                  </Typography>
+                  <Typography sx={{ fontWeight: 600 }}>{formatEuro(v.saleCents)}</Typography>
+                </Box>
+                <Box>
+                  <Typography variant="caption" color="text.secondary">
+                    Gesamtwert (mit privaten)
+                  </Typography>
+                  <Typography sx={{ fontWeight: 600 }}>{formatEuro(v.totalCents)}</Typography>
+                </Box>
+              </Box>
             </Paper>
           );
         })}

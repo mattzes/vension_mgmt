@@ -24,6 +24,7 @@ import CloudOffRounded from '@mui/icons-material/CloudOffRounded';
 import EuroRounded from '@mui/icons-material/EuroRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import GroupsRounded from '@mui/icons-material/GroupsRounded';
+import InsightsRounded from '@mui/icons-material/InsightsRounded';
 import KitchenRounded from '@mui/icons-material/KitchenRounded';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
 import RestaurantRounded from '@mui/icons-material/RestaurantRounded';
@@ -34,6 +35,7 @@ const NAV = [
   { href: '/inventory', label: 'Inventar', icon: <RestaurantRounded /> },
   { href: '/prices', label: 'Preise', icon: <EuroRounded /> },
   { href: '/freezers', label: 'Truhen', icon: <KitchenRounded /> },
+  { href: '/stats', label: 'Statistik', icon: <InsightsRounded /> },
   { href: '/household', label: 'Haushalt', icon: <GroupsRounded /> },
 ];
 const RAIL_WIDTH = 96;

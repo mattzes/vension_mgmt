@@ -24,9 +24,10 @@ import { useLookup } from '@/hooks/useLookup';
 import Autocomplete from '@mui/material/Autocomplete';
 import { NumberStepper } from '@/components/Stepper';
 import { formatEuro, formatMonth, formatQuantity, formatWeight, freeCount } from '@/lib/format';
-import { cancelReservation, deleteItem, handOut, moveItem, reserve, restoreItem, setPrivate, takeOne } from '@/lib/repo';
+import { cancelReservation, deleteItem, moveItem, reserve, restoreItem, setPrivate } from '@/lib/repo';
 import { MAX_RESERVATIONS, type Item } from '@/lib/schema';
 import { useReservationNames } from './ItemForm';
+import { TakeOutSheet } from './TakeOutSheet';
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -46,28 +47,14 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
   const { notify, run } = useFeedback();
   const [moving, setMoving] = useState(false);
   const [reserving, setReserving] = useState(false);
+  // open take-out sheet: { buyer: null } = free packages, { buyer: name } = that person's reservation
+  const [takingOut, setTakingOut] = useState<{ buyer: string | null } | null>(null);
   const free = freeCount(item);
   const unitLabel = item.unit === 'count' ? 'Stück' : 'Pakete';
   const hid = household!.id;
   const value = lookup.value(item);
   const price = lookup.priceCents(item);
   const title = `${lookup.animalName(item)} · ${lookup.partName(item)}`;
-
-  const takeOut = () => {
-    const before = item;
-    run(takeOne(hid, item), 'Konnte nicht entnommen werden.');
-    notify(item.count <= 1 ? `${title}: letztes Paket entnommen` : `${title}: 1 entnommen, noch ${item.count - 1}`, {
-      undo: () => run(restoreItem(hid, before)),
-    });
-    if (item.count <= 1) onDone();
-  };
-
-  const giveOut = (name: string) => {
-    const before = item;
-    run(handOut(hid, item, name), 'Konnte nicht entnommen werden.');
-    notify(`${title}: 1 für ${name} entnommen`, { undo: () => run(restoreItem(hid, before)) });
-    if (item.count <= 1) onDone();
-  };
 
   const cancel = (name: string) => {
     const before = item;
@@ -119,10 +106,10 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
               <Button
                 size="small"
                 startIcon={<OutputRounded />}
-                onClick={() => giveOut(r.name)}
-                aria-label={`1 für ${r.name} entnehmen`}
+                onClick={() => setTakingOut({ buyer: r.name })}
+                aria-label={`Für ${r.name} entnehmen`}
                 sx={{ flexShrink: 0 }}>
-                1 entnehmen
+                Entnehmen
               </Button>
               <IconButton aria-label={`Reservierung für ${r.name} aufheben`} onClick={() => cancel(r.name)} sx={{ flexShrink: 0 }}>
                 <CloseRounded />
@@ -145,8 +132,8 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
       <Row label="Wert" value={item.private ? 'privat, nicht zum Verkauf' : value === null ? '–' : formatEuro(value)} />
 
       <Stack spacing={1} sx={{ mt: 3 }}>
-        <Button variant="contained" size="large" startIcon={<OutputRounded />} onClick={takeOut} disabled={free < 1}>
-          {free < 1 ? 'Alles reserviert' : item.reservations.length ? '1 freies entnehmen' : '1 entnehmen'}
+        <Button variant="contained" size="large" startIcon={<OutputRounded />} onClick={() => setTakingOut({ buyer: null })} disabled={free < 1}>
+          {free < 1 ? 'Alles reserviert' : item.reservations.length ? 'Freie entnehmen' : 'Entnehmen'}
         </Button>
         {!item.private && (
           <Button
@@ -183,6 +170,9 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
       </Stack>
 
       {moving && <MoveSheet item={item} onClose={() => setMoving(false)} />}
+      {takingOut && (
+        <TakeOutSheet item={item} buyer={takingOut.buyer} onClose={() => setTakingOut(null)} onUsedUp={onDone} />
+      )}
       {reserving && <ReserveSheet item={item} free={free} unitLabel={unitLabel} onClose={() => setReserving(false)} />}
     </Box>
   );

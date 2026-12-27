@@ -14,6 +14,7 @@
 //   2  v1 -> v2 (scripts/migrate-v2.mjs)
 //   3  items.reservedFor: string | null  ->  items.reservations: { name, count }[]  (scripts/migrate-v3-reservations.mjs)
 //   4  items.private: boolean, kept for the household, not for sale (scripts/migrate-v4-private.mjs)
+//   5  new collection households/{hid}/removals: every take-out, sold or private (scripts/migrate-v5-removals.mjs)
 import { z } from 'zod';
 import { parseEuroToCents } from './price';
 import type { Timestamp } from 'firebase/firestore';
@@ -37,7 +38,7 @@ export type Household = {
   schemaVersion: number;
 };
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export type Freezer = { id: string; name: string; drawerCount: number; sortOrder: number };
 
@@ -45,6 +46,29 @@ export type Part = { name: string; priceCents: number | null };
 export type Animal = { id: string; name: string; parts: Record<string, Part> };
 
 export type Unit = 'weight' | 'count';
+
+// One take-out: sold (priceCents = total received) or used privately (priceCents = null).
+// valueCents is the stored value of these packages at the time (price list), for private-use stats.
+// Names and package data are copied, so the record survives renames and the item being used up.
+export type RemovalKind = 'sold' | 'private';
+export type Removal = {
+  id: string;
+  kind: RemovalKind;
+  count: number;
+  priceCents: number | null;
+  valueCents: number | null;
+  buyer: string | null;
+  itemId: string;
+  freezerId: string;
+  animalId: string;
+  partId: string;
+  animalName: string;
+  partName: string;
+  unit: Unit;
+  weightPerPackageG: number | null;
+  at: Timestamp;
+  createdBy: string;
+};
 export type Item = {
   id: string;
   freezerId: string;

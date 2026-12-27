@@ -126,6 +126,7 @@ Schema history:
 - **2:** the v1 → v2 household model.
 - **3:** `items.reservedFor` → `items.reservations: { name, count }[]`. The sum must not exceed `count` (checked by the app). An old reservation becomes one reservation covering the whole entry.
 - **4:** `items.private: boolean` (required). Private entries are not for sale: no value in totals, no reservations (enforced by the rules). Existing entries become `private: false`.
+- **5:** new collection `households/{hid}/removals`: one doc per take-out (`kind: 'sold' | 'private'`, `count`, `priceCents` = total received or null, `valueCents` = stored value at the time, `buyer`, plus a snapshot of the item's names and package data). Additive, so the migration only raises `schemaVersion`. Prod cutover order: `migrate-v2` → `migrate-v3` → `migrate-v4` → `migrate-v5`.
 
 ## Maintenance scripts (`scripts/`, firebase-admin, plain Node)
 
@@ -136,12 +137,13 @@ R="--require ./scripts/lib/node26-compat.cjs"
 node $R --env-file=<env> scripts/backup-firestore.mjs        # read-only JSON dump -> backups/<project>_firestore-<ts>.json (+ .sha256)
 node $R --env-file=<env> scripts/restore-firestore.mjs <backup.json> [--replace] [--commit]  # dry run by default; verifies every doc
 node $R --env-file=<env> scripts/deploy-rules.mjs [--dry-run]  # firestore.rules via REST, backs up active rules first
-node $R --env-file=.env.local scripts/test-rules.mjs          # 52 allow/deny checks with temporary test users (never prod)
+node $R --env-file=.env.local scripts/test-rules.mjs          # 61 allow/deny checks with temporary test users (never prod)
 node $R --env-file=<env> scripts/analyze-prod.mjs            # read-only data report
 node $R --env-file=<env> scripts/migrate-v2.mjs [--source=firestore|<backup.json>] [--owner-map=a:b] [--anonymize] [--commit] [--backup=<file>] [--reset]
 node $R --env-file=<env> scripts/verify-v2.mjs  [--source=firestore|<backup.json>]
 node $R --env-file=<env> scripts/migrate-v3-reservations.mjs [--commit] [--backup=<file>]  # schema 2 -> 3, idempotent, self-verifying
 node $R --env-file=<env> scripts/migrate-v4-private.mjs [--commit] [--backup=<file>]       # schema 3 -> 4 (items.private), same guarantees
+node $R --env-file=<env> scripts/migrate-v5-removals.mjs [--commit] [--backup=<file>]      # schema 4 -> 5 (removals collection, version bump only)
 node --test scripts/migration/                               # unit tests of the v1 -> v2 transform
 ```
 

@@ -15,7 +15,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { firestore } from './firebase';
-import { SCHEMA_VERSION, type Item, type ItemFormOutput, type Part } from './schema';
+import { SCHEMA_VERSION, type Item, type ItemFormOutput, type Part, type Removal, type RemovalKind } from './schema';
 import { freeCount } from './format';
 
 const db = () => firestore();
@@ -51,22 +51,89 @@ export const updateItem = (hid: string, id: string, v: ItemFormOutput) =>
 export const moveItem = (hid: string, id: string, freezerId: string, drawer: number | null) =>
   updateDoc(doc(db(), hpath(hid, 'items', id)), { freezerId, drawer, updatedAt: serverTimestamp() });
 
-// Take one free (unreserved) package out; the last one removes the entry.
-export const takeOne = (hid: string, item: Item) => {
-  if (freeCount(item) < 1) return Promise.reject(new Error('Alle Pakete sind reserviert.'));
-  return item.count <= 1
-    ? deleteItem(hid, item.id)
-    : updateDoc(doc(db(), hpath(hid, 'items', item.id)), { count: item.count - 1, updatedAt: serverTimestamp() });
+// ---------------------------------------------------------------- take-outs (schema 5)
+
+export type TakeOutInput = {
+  kind: RemovalKind;
+  count: number;
+  priceCents: number | null; // sold: total received for all packages; private: null
+  buyer: string | null; // who got it (label on the record)
+  fromReservation: string | null; // set = packages come out of this person's reservation
+  valueCents: number | null; // stored value of these packages (price list), snapshot
+  animalName: string;
+  partName: string;
 };
 
-// Hand one reserved package to the person it was reserved for.
-export const handOut = (hid: string, item: Item, name: string) => {
-  const reservations = item.reservations
-    .map(r => (r.name === name ? { ...r, count: r.count - 1 } : r))
-    .filter(r => r.count > 0);
-  return item.count <= 1
-    ? deleteItem(hid, item.id)
-    : updateDoc(doc(db(), hpath(hid, 'items', item.id)), { count: item.count - 1, reservations, updatedAt: serverTimestamp() });
+// Takes packages out and records the take-out, in one batch. Without fromReservation only free
+// packages can be taken; with it they come out of that person's reservation. The last package removes the entry.
+// Returns the new removal's id (for undo) and the write promise.
+export const takeOut = (hid: string, uid: string, item: Item, t: TakeOutInput) => {
+  const ref = doc(collection(db(), hpath(hid, 'removals')));
+  const reservation = t.fromReservation === null ? null : item.reservations.find(r => r.name === t.fromReservation);
+  const available = t.fromReservation === null ? freeCount(item) : (reservation?.count ?? 0);
+  if (!Number.isInteger(t.count) || t.count < 1 || t.count > available)
+    return { id: ref.id, done: Promise.reject(new Error(`Es sind nur ${available} verfügbar.`)) };
+  if (t.kind === 'private' && t.priceCents !== null)
+    return { id: ref.id, done: Promise.reject(new Error('Privat entnommenes hat keinen Verkaufspreis.')) };
+
+  const batch = writeBatch(db());
+  const itemRef = doc(db(), hpath(hid, 'items', item.id));
+  const left = item.count - t.count;
+  if (left === 0) batch.delete(itemRef);
+  else
+    batch.update(itemRef, {
+      count: left,
+      reservations: item.reservations
+        .map(r => (r.name === t.fromReservation ? { ...r, count: r.count - t.count } : r))
+        .filter(r => r.count > 0),
+      updatedAt: serverTimestamp(),
+    });
+  batch.set(ref, {
+    kind: t.kind,
+    count: t.count,
+    priceCents: t.kind === 'sold' ? t.priceCents : null,
+    valueCents: t.valueCents,
+    buyer: t.buyer?.trim() || null,
+    itemId: item.id,
+    freezerId: item.freezerId,
+    animalId: item.animalId,
+    partId: item.partId,
+    animalName: t.animalName.slice(0, 60),
+    partName: t.partName.slice(0, 60),
+    unit: item.unit,
+    weightPerPackageG: item.weightPerPackageG,
+    at: serverTimestamp(),
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return { id: ref.id, done: batch.commit() };
+};
+
+// Undo a take-out: the entry as it was before, and the record gone, in one batch.
+export const undoTakeOut = (hid: string, before: Item, removalId: string) => {
+  const { id, ...data } = before;
+  const batch = writeBatch(db());
+  batch.set(doc(db(), hpath(hid, 'items', id)), { ...(data as DocumentData), updatedAt: serverTimestamp() });
+  batch.delete(doc(db(), hpath(hid, 'removals', removalId)));
+  return batch.commit();
+};
+
+// Correct a recorded take-out (the inventory is not touched).
+export const updateRemoval = (hid: string, id: string, v: { kind: RemovalKind; priceCents: number | null; buyer: string | null }) =>
+  updateDoc(doc(db(), hpath(hid, 'removals', id)), {
+    kind: v.kind,
+    priceCents: v.kind === 'sold' ? v.priceCents : null,
+    buyer: v.buyer?.trim() || null,
+    updatedAt: serverTimestamp(),
+  });
+
+export const deleteRemoval = (hid: string, id: string) => writeBatch(db()).delete(doc(db(), hpath(hid, 'removals', id))).commit();
+
+// Undo for deleteRemoval: write the record back with the same id.
+export const restoreRemoval = (hid: string, r: Removal) => {
+  const { id, ...data } = r;
+  return setDoc(doc(db(), hpath(hid, 'removals', id)), { ...(data as DocumentData), updatedAt: serverTimestamp() });
 };
 
 // Put packages aside for someone (adds to an existing reservation with the same name).

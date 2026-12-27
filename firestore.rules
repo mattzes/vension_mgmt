@@ -37,7 +37,7 @@ service cloud.firestore {
         && isName(request.resource.data.name)
         && request.resource.data.ownerId == uid()
         && request.resource.data.memberIds == [uid()]
-        && request.resource.data.schemaVersion == 4
+        && request.resource.data.schemaVersion == 5
         && request.resource.data.createdAt == request.time;
 
       allow update: if signedIn() && uid() in resource.data.memberIds && (ownerUpdate() || leave() || ownProfile());
@@ -73,6 +73,12 @@ service cloud.firestore {
         allow read, delete: if isMember(hid);
         allow create, update: if isMember(hid) && validAnimal(request.resource.data);
       }
+      // schema 5: take-outs (sold / private); members may correct or delete them
+      match /removals/{rid} {
+        allow read, delete: if isMember(hid);
+        allow create: if isMember(hid) && validRemoval(request.resource.data) && request.resource.data.createdBy is string;
+        allow update: if isMember(hid) && validRemoval(request.resource.data) && request.resource.data.createdBy == resource.data.createdBy;
+      }
       match /items/{iid} {
         allow read, delete: if isMember(hid);
         // createdBy is informational; on create it may differ from the caller (undo restores someone else's entry)
@@ -92,6 +98,22 @@ service cloud.firestore {
       return d.keys().hasOnly(['name', 'parts', 'updatedAt'])
         && isName(d.name)
         && d.parts is map && d.parts.size() <= 100;
+    }
+
+    function validRemoval(d) {
+      return d.keys().hasOnly(['kind', 'count', 'priceCents', 'valueCents', 'buyer', 'itemId', 'freezerId', 'animalId', 'partId',
+                               'animalName', 'partName', 'unit', 'weightPerPackageG', 'at', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.kind in ['sold', 'private']
+        && d.count is int && d.count >= 1 && d.count <= 10000
+        && (d.get('priceCents', null) == null || (d.get('priceCents', null) is int && d.priceCents >= 0))
+        && (d.kind == 'sold' || d.get('priceCents', null) == null)
+        && (d.get('valueCents', null) == null || (d.get('valueCents', null) is int && d.valueCents >= 0))
+        && (d.get('buyer', null) == null || isName(d.get('buyer', null)))
+        && d.itemId is string && d.freezerId is string && d.animalId is string && d.partId is string
+        && d.animalName is string && d.animalName.size() <= 60 && d.partName is string && d.partName.size() <= 60
+        && d.unit in ['weight', 'count']
+        && (d.get('weightPerPackageG', null) == null || isNumber(d.weightPerPackageG))
+        && d.at is timestamp;
     }
 
     function validItem(d) {

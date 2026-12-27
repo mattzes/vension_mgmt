@@ -93,6 +93,11 @@ const expect = async (name, promise, allowed) => {
   console.log(`${ok ? '✔' : '✖'} ${allowed ? 'ALLOW' : 'DENY '} ${name} (HTTP ${status})`);
 };
 
+const validRemoval = (extra = {}) => ({
+  kind: 'sold', count: 2, priceCents: 2500, valueCents: 2400, buyer: 'Opa', itemId: 'i1', freezerId: 'f1', animalId: 'reh', partId: 'keule',
+  animalName: 'Reh', partName: 'Keule', unit: 'weight', weightPerPackageG: 500, at: new Date(), createdBy: MEMBER, createdAt: new Date(), updatedAt: new Date(), ...extra,
+});
+
 const validItem = (extra = {}) => ({
   freezerId: 'f1', drawer: 2, animalId: 'reh', partId: 'keule', unit: 'weight', weightPerPackageG: 500, count: 3,
   frozenAt: new Date('2025-10-01T00:00:00Z'), reservations: [], private: false, createdAt: new Date(), updatedAt: new Date(), createdBy: MEMBER, ...extra,
@@ -109,7 +114,7 @@ const cleanup = async () => {
 try {
   await cleanup();
   // fixture via admin (bypasses rules)
-  await db.doc(`households/${HID}`).set({ name: 'Testhaushalt', ownerId: OWNER, memberIds: [OWNER, MEMBER], createdAt: new Date(), schemaVersion: 4 });
+  await db.doc(`households/${HID}`).set({ name: 'Testhaushalt', ownerId: OWNER, memberIds: [OWNER, MEMBER], createdAt: new Date(), schemaVersion: 5 });
   await db.doc(`households/${HID}/freezers/f1`).set({ name: 'Truhe', drawerCount: 5, sortOrder: 0 });
   await db.doc(`households/${HID}/animals/reh`).set({ name: 'Reh', parts: { keule: { name: 'Keule', priceCents: 1850 } } });
   await db.doc(`households/${HID}/items/i1`).set(validItem({ createdBy: OWNER }));
@@ -145,13 +150,24 @@ try {
   await expect('member creates private item with reservations', create(member, `${H}/items`, 'i14', validItem({ private: true, reservations: [{ name: 'Opa', count: 1 }] })), false);
   await expect('member creates item with private as string', create(member, `${H}/items`, 'i15', validItem({ private: 'ja' })), false);
   await expect('member creates item with reservations as string', create(member, `${H}/items`, 'i11', validItem({ reservations: 'Opa' })), false);
-  await expect('outsider creates household with old schema 3', createHousehold(outsider, `${P}old`, { name: 'Alt', ownerId: OUTSIDER, memberIds: [OUTSIDER], schemaVersion: 3 }), false);
+  await expect('outsider creates household with old schema 4', createHousehold(outsider, `${P}old`, { name: 'Alt', ownerId: OUTSIDER, memberIds: [OUTSIDER], schemaVersion: 4 }), false);
   await expect('member restores owner\'s item (undo)', create(member, `${H}/items`, 'i7', validItem({ createdBy: OWNER })), true);
   await expect('member updates item count', patch(member, `${H}/items/i1`, { count: 2 }), true);
   await expect('member changes createdBy', patch(member, `${H}/items/i1`, { createdBy: MEMBER }), false);
   await expect('outsider creates item', create(outsider, `${H}/items`, 'i8', validItem({ createdBy: OUTSIDER })), false);
   await expect('outsider deletes item', del(outsider, `${H}/items/i1`), false);
   await expect('member deletes item', del(member, `${H}/items/i2`), true);
+
+  console.log('-- removals');
+  await expect('member records a sale', create(member, `${H}/removals`, 'r1', validRemoval()), true);
+  await expect('member records private use', create(member, `${H}/removals`, 'r2', validRemoval({ kind: 'private', priceCents: null, buyer: null })), true);
+  await expect('outsider reads removal', get(outsider, `${H}/removals/r1`), false);
+  await expect('outsider records a sale', create(outsider, `${H}/removals`, 'r3', validRemoval({ createdBy: OUTSIDER })), false);
+  await expect('member records private use with a price', create(member, `${H}/removals`, 'r4', validRemoval({ kind: 'private' })), false);
+  await expect('member records removal of 0 packages', create(member, `${H}/removals`, 'r5', validRemoval({ count: 0 })), false);
+  await expect('member records removal with unknown field', create(member, `${H}/removals`, 'r6', validRemoval({ note: 'x' })), false);
+  await expect('member corrects sale price', patch(member, `${H}/removals/r1`, { priceCents: 2000 }), true);
+  await expect('member deletes removal', del(member, `${H}/removals/r2`), true);
 
   console.log('-- freezers / prices');
   await expect('member creates freezer', create(member, `${H}/freezers`, 'f2', { name: 'Keller', drawerCount: 7, sortOrder: 1 }), true);
@@ -175,8 +191,8 @@ try {
   await expect('owner adds outsider to memberIds directly', patch(owner, H, { memberIds: [OWNER, MEMBER, OUTSIDER] }), false);
   await expect('owner changes ownerId', patch(owner, H, { ownerId: MEMBER }), false);
   await expect('owner deletes household via client', del(owner, H), false);
-  await expect('outsider creates own household', createHousehold(outsider, OWN_HID, { name: 'Meins', ownerId: OUTSIDER, memberIds: [OUTSIDER], schemaVersion: 4 }), true);
-  await expect('outsider creates household owned by someone else', createHousehold(outsider, `${P}stolen`, { name: 'X', ownerId: OWNER, memberIds: [OWNER, OUTSIDER], schemaVersion: 4 }), false);
+  await expect('outsider creates own household', createHousehold(outsider, OWN_HID, { name: 'Meins', ownerId: OUTSIDER, memberIds: [OUTSIDER], schemaVersion: 5 }), true);
+  await expect('outsider creates household owned by someone else', createHousehold(outsider, `${P}stolen`, { name: 'X', ownerId: OWNER, memberIds: [OWNER, OUTSIDER], schemaVersion: 5 }), false);
   await expect('owner tries to leave', patch(owner, H, { memberIds: [MEMBER] }), false);
   await expect('member leaves', patch(member, H, { memberIds: [OWNER] }), true);
   await expect('former member reads household', get(member, H), false);
