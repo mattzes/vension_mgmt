@@ -461,7 +461,7 @@ function ItemRow({
             label={
               fullyReserved
                 ? item.reservations.length === 1
-                  ? `alles für ${item.reservations[0].name}`
+                  ? item.reservations[0].name
                   : 'alles reserviert'
                 : item.reservations.length === 1
                   ? `${item.reservations[0].name} · ${item.reservations[0].count}`
