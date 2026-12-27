@@ -207,7 +207,7 @@ function ItemFormInner({ open, onClose, item, defaultFreezerId }: Props) {
           />
         )}
 
-        {freezer && (
+        {freezer && freezer.drawerCount > 0 && (
           <ChipSelect<number | null>
             label="Schublade"
             value={draft.drawer}

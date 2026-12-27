@@ -84,7 +84,7 @@ service cloud.firestore {
     function validFreezer(d) {
       return d.keys().hasOnly(['name', 'drawerCount', 'sortOrder', 'createdAt', 'updatedAt'])
         && isName(d.name)
-        && d.drawerCount is int && d.drawerCount >= 1 && d.drawerCount <= 50
+        && d.drawerCount is int && d.drawerCount >= 0 && d.drawerCount <= 50
         && d.get('sortOrder', 0) is int;
     }
 

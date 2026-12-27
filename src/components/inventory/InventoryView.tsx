@@ -112,12 +112,14 @@ export function InventoryView() {
       const order = (i: Item) =>
         `${String(freezers.findIndex(f => f.id === i.freezerId)).padStart(3, '0')}-${i.drawer === null ? '999' : String(i.drawer).padStart(3, '0')}`;
       for (const i of [...filtered].sort((a, b) => order(a).localeCompare(order(b)) || byName(a, b))) {
+        const freezerName = lookup.freezerName(i.freezerId);
+        if (!lookup.hasDrawers(i.freezerId)) {
+          // one big compartment: a single group named after the freezer
+          add(`${i.freezerId}:all`, freezerName, i);
+          continue;
+        }
         const drawer = i.drawer === null ? 'Ohne Schublade' : `Schublade ${i.drawer}`;
-        add(
-          `${i.freezerId}:${i.drawer}`,
-          activeFreezer || freezers.length < 2 ? drawer : `${lookup.freezerName(i.freezerId)} · ${drawer}`,
-          i
-        );
+        add(`${i.freezerId}:${i.drawer}`, activeFreezer || freezers.length < 2 ? drawer : `${freezerName} · ${drawer}`, i);
       }
     } else {
       const dir = sort === 'oldest' ? 1 : -1;
@@ -396,7 +398,7 @@ function ItemRow({
       </ListItemAvatar>
       <ListItemText
         primary={`${animal} · ${lookup.partName(item)}`}
-        secondary={`${formatQuantity(item)} · ${showLocation ? location(item, showFreezer, lookup.freezerName) : formatMonth(item.frozenAt.toDate())}`}
+        secondary={`${formatQuantity(item)} · ${showLocation ? location(item, showFreezer, lookup) : formatMonth(item.frozenAt.toDate())}`}
         slotProps={{ primary: { sx: { fontWeight: 600 }, noWrap: true }, secondary: { noWrap: true } }}
       />
       <Box sx={{ textAlign: 'right', ml: 1, flexShrink: 0 }}>
@@ -425,7 +427,12 @@ function ItemRow({
   );
 }
 
-const location = (item: Item, withFreezer: boolean, freezerName: (id: string) => string) => {
+const location = (
+  item: Item,
+  withFreezer: boolean,
+  { freezerName, hasDrawers }: { freezerName: (id: string) => string; hasDrawers: (id: string) => boolean }
+) => {
+  if (!hasDrawers(item.freezerId)) return freezerName(item.freezerId);
   const drawer = item.drawer === null ? 'ohne Schublade' : `Schublade ${item.drawer}`;
   return withFreezer ? `${freezerName(item.freezerId)}, ${drawer}` : drawer;
 };

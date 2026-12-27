@@ -103,8 +103,32 @@ export const createFreezer = (hid: string, name: string, drawerCount: number, so
     updatedAt: serverTimestamp(),
   });
 
-export const updateFreezer = (hid: string, id: string, name: string, drawerCount: number) =>
-  updateDoc(doc(db(), hpath(hid, 'freezers', id)), { name, drawerCount, updatedAt: serverTimestamp() });
+// Saves the freezer and, in the same batch, puts the given items into `moveTo` (used when switching
+// between "no drawers" and drawers). Firestore allows 500 writes per batch, so very large freezers
+// are split into several batches; the freezer itself is always in the first one.
+export const updateFreezer = async (
+  hid: string,
+  id: string,
+  name: string,
+  drawerCount: number,
+  move: { itemIds: string[]; to: number | null } = { itemIds: [], to: null }
+) => {
+  const ids = [...move.itemIds];
+  let batch = writeBatch(db()).update(doc(db(), hpath(hid, 'freezers', id)), { name, drawerCount, updatedAt: serverTimestamp() });
+  let writes = 1;
+  const commits: Promise<void>[] = [];
+  for (const iid of ids) {
+    if (writes === 500) {
+      commits.push(batch.commit());
+      batch = writeBatch(db());
+      writes = 0;
+    }
+    batch.update(doc(db(), hpath(hid, 'items', iid)), { drawer: move.to, updatedAt: serverTimestamp() });
+    writes++;
+  }
+  commits.push(batch.commit());
+  await Promise.all(commits);
+};
 
 // Deletes the freezer and everything in it (as in v1), in one batch.
 export const deleteFreezer = (hid: string, id: string, itemIds: string[]) => {

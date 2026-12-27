@@ -20,6 +20,8 @@ export const useLookup = () => {
       priceCents: (item: Pick<Item, 'animalId' | 'partId'>) => part(item)?.priceCents ?? null,
       value: (item: Item) => itemValueCents(item, part(item)?.priceCents),
       freezerName: (id: string) => freezerById.get(id)?.name ?? 'Unbekannte Truhe',
+      // false for a freezer with one big compartment (drawerCount 0)
+      hasDrawers: (id: string) => (freezerById.get(id)?.drawerCount ?? 0) > 0,
     };
   }, [animals, freezers]);
 };

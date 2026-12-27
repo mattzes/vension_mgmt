@@ -117,7 +117,7 @@ export function ItemDetails({ item, onEdit, onDone }: Props) {
       )}
 
       <Row label="Truhe" value={lookup.freezerName(item.freezerId)} />
-      <Row label="Schublade" value={item.drawer ?? 'Ohne'} />
+      {lookup.hasDrawers(item.freezerId) && <Row label="Schublade" value={item.drawer ?? 'Ohne'} />}
       <Row label="Eingefroren" value={formatMonth(item.frozenAt.toDate())} />
       {item.unit === 'weight' && item.weightPerPackageG !== null && item.count > 1 && (
         <Row label="Gesamtgewicht" value={formatWeight(item.weightPerPackageG * item.count)} />
@@ -191,7 +191,7 @@ function MoveSheet({ item, onClose }: { item: Item; onClose: () => void }) {
           }}
           options={freezers.map(f => ({ value: f.id, label: f.name }))}
         />
-        {freezer && (
+        {freezer && freezer.drawerCount > 0 && (
           <ChipSelect<number | null>
             label="Schublade"
             value={drawer}

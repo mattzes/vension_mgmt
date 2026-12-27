@@ -66,7 +66,7 @@ export function FreezersView() {
                 </Typography>
               </Box>
               <Typography color="text.secondary" sx={{ mt: 1 }}>
-                {f.drawerCount} Schubladen · {inside.reduce((n, i) => n + i.count, 0)} Pakete · {formatWeight(totalWeightG(inside))}
+                {drawerText(f.drawerCount)} · {inside.reduce((n, i) => n + i.count, 0)} Pakete · {formatWeight(totalWeightG(inside))}
               </Typography>
               <Typography sx={{ mt: 0.5, fontWeight: 600 }}>{formatEuro(value)}</Typography>
             </Paper>
@@ -96,6 +96,14 @@ function FreezerSheet({ freezer, onClose }: { freezer: Freezer | null; onClose: 
   const [confirm, setConfirm] = useState(false);
   const inside = freezer ? items.filter(i => i.freezerId === freezer.id) : [];
   const highestUsed = Math.max(0, ...inside.map(i => i.drawer ?? 0));
+  // Switching to "no drawers" puts everything into the one compartment; switching from "no drawers"
+  // to drawers puts everything into drawer 1. Any other reduction must be cleared by hand first.
+  const move =
+    freezer && drawers === 0 && freezer.drawerCount > 0
+      ? { itemIds: inside.filter(i => i.drawer !== null).map(i => i.id), to: null }
+      : freezer && drawers > 0 && freezer.drawerCount === 0
+        ? { itemIds: inside.map(i => i.id), to: 1 }
+        : null;
 
   const save = () => {
     const parsed = freezerFormSchema.safeParse({ name, drawerCount: drawers });
@@ -103,10 +111,15 @@ function FreezerSheet({ freezer, onClose }: { freezer: Freezer | null; onClose: 
       const issues = parsed.error.issues;
       return setError(Object.fromEntries(issues.map(i => [String(i.path[0]), i.message])));
     }
-    if (parsed.data.drawerCount < highestUsed)
+    const { drawerCount } = parsed.data;
+    if (move === null && drawerCount < highestUsed)
       return setError({ drawerCount: `In Schublade ${highestUsed} liegt noch etwas. Räume sie zuerst um.` });
     const hid = household!.id;
-    if (freezer) run(updateFreezer(hid, freezer.id, parsed.data.name, parsed.data.drawerCount));
+    if (freezer)
+      run(
+        updateFreezer(hid, freezer.id, parsed.data.name, drawerCount, move ?? undefined),
+        'Truhe konnte nicht gespeichert werden.'
+      );
     else run(createFreezer(hid, parsed.data.name, parsed.data.drawerCount, Math.max(-1, ...freezers.map(f => f.sortOrder)) + 1));
     notify(freezer ? 'Truhe gespeichert' : 'Truhe angelegt', { severity: 'success' });
     onClose();
@@ -132,7 +145,18 @@ function FreezerSheet({ freezer, onClose }: { freezer: Freezer | null; onClose: 
       <Stack spacing={3} sx={{ pt: 1 }}>
         <TextField label="Name" value={name} onChange={e => setName(e.target.value)} error={Boolean(error.name)} helperText={error.name} />
         <div>
-          <NumberStepper label="Schubladen" value={drawers} onChange={setDrawers} min={1} max={MAX_DRAWERS} />
+          <NumberStepper label="Schubladen" value={drawers} onChange={setDrawers} min={0} max={MAX_DRAWERS} />
+          {drawers === 0 && (
+            <Typography color="text.secondary" variant="body2" sx={{ mt: 1 }}>
+              Ohne Schubladen liegt alles in einem großen Fach.
+              {move && move.itemIds.length > 0 && ` ${entries(move.itemIds.length, 'wird', 'werden')} beim Speichern dorthin verschoben.`}
+            </Typography>
+          )}
+          {move && move.to === 1 && move.itemIds.length > 0 && (
+            <Typography color="text.secondary" variant="body2" sx={{ mt: 1 }}>
+              {entries(move.itemIds.length, 'landet', 'landen')} beim Speichern in Schublade 1. Danach kannst du umräumen.
+            </Typography>
+          )}
           {error.drawerCount && (
             <Typography color="error" variant="body2" sx={{ mt: 1 }}>
               {error.drawerCount}
@@ -162,3 +186,6 @@ function FreezerSheet({ freezer, onClose }: { freezer: Freezer | null; onClose: 
     </Sheet>
   );
 }
+
+const drawerText = (n: number) => (n === 0 ? 'Keine Schubladen' : n === 1 ? '1 Schublade' : `${n} Schubladen`);
+const entries = (n: number, one: string, many: string) => (n === 1 ? `1 Eintrag ${one}` : `${n} Einträge ${many}`);

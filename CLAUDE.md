@@ -135,7 +135,7 @@ R="--require ./scripts/lib/node26-compat.cjs"
 node $R --env-file=<env> scripts/backup-firestore.mjs        # read-only JSON dump -> backups/<project>_firestore-<ts>.json (+ .sha256)
 node $R --env-file=<env> scripts/restore-firestore.mjs <backup.json> [--replace] [--commit]  # dry run by default; verifies every doc
 node $R --env-file=<env> scripts/deploy-rules.mjs [--dry-run]  # firestore.rules via REST, backs up active rules first
-node $R --env-file=.env.local scripts/test-rules.mjs          # 46 allow/deny checks with temporary test users (never prod)
+node $R --env-file=.env.local scripts/test-rules.mjs          # 48 allow/deny checks with temporary test users (never prod)
 node $R --env-file=<env> scripts/analyze-prod.mjs            # read-only data report
 node $R --env-file=<env> scripts/migrate-v2.mjs [--source=firestore|<backup.json>] [--owner-map=a:b] [--anonymize] [--commit] [--backup=<file>] [--reset]
 node $R --env-file=<env> scripts/verify-v2.mjs  [--source=firestore|<backup.json>]

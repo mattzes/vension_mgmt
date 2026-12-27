@@ -151,6 +151,8 @@ try {
 
   console.log('-- freezers / prices');
   await expect('member creates freezer', create(member, `${H}/freezers`, 'f2', { name: 'Keller', drawerCount: 7, sortOrder: 1 }), true);
+  await expect('member creates freezer without drawers', create(member, `${H}/freezers`, 'f4', { name: 'Kiste', drawerCount: 0, sortOrder: 3 }), true);
+  await expect('member creates freezer with -1 drawers', create(member, `${H}/freezers`, 'f5', { name: 'Y', drawerCount: -1, sortOrder: 4 }), false);
   await expect('member creates freezer with 99 drawers', create(member, `${H}/freezers`, 'f3', { name: 'X', drawerCount: 99, sortOrder: 2 }), false);
   await expect('member updates a price', patch(member, `${H}/animals/reh`, { 'parts.keule': { name: 'Keule', priceCents: 1900 } }), true);
   {

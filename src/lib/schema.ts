@@ -77,7 +77,7 @@ export const freezerFormSchema = z.object({
   drawerCount: z.coerce
     .number('Bitte gib eine Anzahl an.')
     .int('Bitte gib eine ganze Zahl an.')
-    .min(1, 'Mindestens 1 Schublade.')
+    .min(0, 'Die Anzahl darf nicht negativ sein.')
     .max(MAX_DRAWERS, `Höchstens ${MAX_DRAWERS} Schubladen.`),
 });
 
