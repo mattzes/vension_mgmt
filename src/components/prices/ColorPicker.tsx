@@ -3,13 +3,13 @@
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Typography from '@mui/material/Typography';
-import BlockRounded from '@mui/icons-material/BlockRounded';
+import AutoAwesomeRounded from '@mui/icons-material/AutoAwesomeRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import { ANIMAL_COLORS, type AnimalColor } from '@/lib/animalColors';
 
 const SIZE = 36;
 
-// Row of colour swatches for an animal; "keine" = default text colour.
+// Row of colour swatches for an animal; "Automatisch" (null) = a free colour picked by animalBadges().
 export function ColorPicker({ value, onChange }: { value: AnimalColor | null; onChange: (c: AnimalColor | null) => void }) {
   const swatch = (selected: boolean) => ({
     width: SIZE,
@@ -22,17 +22,17 @@ export function ColorPicker({ value, onChange }: { value: AnimalColor | null; on
   return (
     <Box>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-        Farbe in der Übersicht
+        Farbe (automatisch oder selbst gewählt)
       </Typography>
       <Box role="radiogroup" aria-label="Farbe" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25 }}>
         <ButtonBase
           role="radio"
           aria-checked={value === null}
-          aria-label="Keine Farbe"
+          aria-label="Automatisch"
           onClick={() => onChange(null)}
           sx={[swatch(value === null), { border: 1, borderColor: 'divider', color: 'text.secondary' }]}
         >
-          <BlockRounded fontSize="small" />
+          <AutoAwesomeRounded fontSize="small" />
         </ButtonBase>
         {(Object.keys(ANIMAL_COLORS) as AnimalColor[]).map(c => (
           <ButtonBase

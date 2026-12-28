@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { useData } from '@/components/DataProvider';
+import { animalBadges } from '@/lib/animalColors';
 import { itemValueCents } from '@/lib/format';
 import type { Item } from '@/lib/schema';
 
@@ -11,10 +12,13 @@ export const useLookup = () => {
   return useMemo(() => {
     const animalById = new Map(animals.map(a => [a.id, a]));
     const freezerById = new Map(freezers.map(f => [f.id, f]));
+    const badges = animalBadges(animals);
     const part = (item: Pick<Item, 'animalId' | 'partId'>) => animalById.get(item.animalId)?.parts[item.partId];
     return {
       animalById,
       freezerById,
+      // two-letter initials + colour (chosen or automatic), unique within the household
+      badge: (item: Pick<Item, 'animalId'>) => badges.get(item.animalId) ?? { initials: '?', color: 'brown' as const },
       animalName: (item: Pick<Item, 'animalId'>) => animalById.get(item.animalId)?.name ?? 'Unbekannt',
       partName: (item: Pick<Item, 'animalId' | 'partId'>) => part(item)?.name ?? 'Unbekannt',
       priceCents: (item: Pick<Item, 'animalId' | 'partId'>) => part(item)?.priceCents ?? null,

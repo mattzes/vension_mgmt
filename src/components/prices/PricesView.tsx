@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Fab from '@mui/material/Fab';
@@ -21,7 +22,8 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useData } from '@/components/DataProvider';
 import { useFeedback } from '@/components/Feedback';
 import { Sheet } from '@/components/Sheet';
-import { animalColorSx, type AnimalColor } from '@/lib/animalColors';
+import { animalAvatarSx, type AnimalColor } from '@/lib/animalColors';
+import { useLookup } from '@/hooks/useLookup';
 import { centsToInput, formatEuro } from '@/lib/format';
 import { createAnimal, deleteAnimal, deletePart, savePart, updateAnimal } from '@/lib/repo';
 import { animalFormSchema, fieldErrors, partFormSchema, type Animal } from '@/lib/schema';
@@ -109,11 +111,15 @@ function AnimalCard({
   const [confirm, setConfirm] = useState(false);
   const parts = Object.entries(animal.parts).sort(([, a], [, b]) => a.name.localeCompare(b.name, 'de'));
   const used = usage(animal.id);
+  const badge = useLookup().badge({ animalId: animal.id });
 
   return (
     <Paper variant="outlined" sx={{ breakInside: 'avoid', mb: 2, display: 'inline-block', width: '100%' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', pl: 2, pr: 1, py: 1 }}>
-        <Typography variant="h6" sx={[{ flex: 1, fontWeight: 600 }, animalColorSx(animal.color)]}>
+        <Avatar sx={[{ width: 32, height: 32, fontSize: 13, fontWeight: 700, mr: 1.5 }, animalAvatarSx(badge.color)]}>
+          {badge.initials}
+        </Avatar>
+        <Typography variant="h6" sx={{ flex: 1, fontWeight: 600 }}>
           {animal.name}
         </Typography>
         <IconButton aria-label={`${animal.name}: weitere Aktionen`} onClick={e => setMenu(e.currentTarget)}>

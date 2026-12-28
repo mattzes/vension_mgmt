@@ -127,7 +127,7 @@ Schema history:
 - **3:** `items.reservedFor` → `items.reservations: { name, count }[]`. The sum must not exceed `count` (checked by the app). An old reservation becomes one reservation covering the whole entry.
 - **4:** `items.private: boolean` (required). Private entries are not for sale: no value in totals, no reservations (enforced by the rules). Existing entries become `private: false`.
 - **5:** new collection `households/{hid}/removals`: one doc per take-out (`kind: 'sold' | 'private'`, `count`, `priceCents` = total received or null, `valueCents` = stored value at the time, `buyer`, plus a snapshot of the item's names and package data). Additive, so the migration only raises `schemaVersion`. 
-- **6:** `animals.color`: a key of `ANIMAL_COLORS` (`src/lib/animalColors.ts`) or `null` (required; the rules accept exactly these keys). It colours the animal name in the inventory list. Existing animals get `null`. Prod cutover order: `migrate-v2` → `migrate-v3` → `migrate-v4` → `migrate-v5` → `migrate-v6`.
+- **6:** `animals.color`: a key of `ANIMAL_COLORS` (`src/lib/animalColors.ts`) or `null` (required; the rules accept exactly these keys). It colours the animal's two-letter avatar; `null` = a free colour picked automatically (`animalBadges`). Existing animals get `null`. Prod cutover order: `migrate-v2` → `migrate-v3` → `migrate-v4` → `migrate-v5` → `migrate-v6`.
 
 ## Maintenance scripts (`scripts/`, firebase-admin, plain Node)
 
