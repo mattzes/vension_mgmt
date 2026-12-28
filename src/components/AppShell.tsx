@@ -30,6 +30,7 @@ import LogoutRounded from '@mui/icons-material/LogoutRounded';
 import RestaurantRounded from '@mui/icons-material/RestaurantRounded';
 import { useAuth } from './AuthProvider';
 import { useData } from './DataProvider';
+import { InstallHint } from './InstallHint';
 
 const NAV = [
   { href: '/inventory', label: 'Inventar', icon: <RestaurantRounded /> },
@@ -121,6 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <Box sx={{ minHeight: '100dvh', bgcolor: 'background.default' }}>
+      <InstallHint />
       {/* side rail on tablets / desktop */}
       <Box
         component="nav"

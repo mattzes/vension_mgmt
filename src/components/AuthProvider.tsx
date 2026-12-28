@@ -12,6 +12,7 @@ import {
 } from 'firebase/auth';
 import { clearIndexedDbPersistence, terminate } from 'firebase/firestore';
 import { firebaseAuth, firestore } from '@/lib/firebase';
+import { isStandalone } from '@/lib/platform';
 
 type AuthState = {
   status: 'loading' | 'signedIn' | 'signedOut';
@@ -29,10 +30,6 @@ export const useAuth = () => {
   return ctx;
 };
 
-// Installed PWA (iOS standalone etc.): popups are unreliable there, use the redirect flow.
-const isStandalone = () =>
-  typeof window !== 'undefined' &&
-  (window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true);
 
 const authErrorMessage = (code: string) => {
   switch (code) {
@@ -68,6 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     try {
+      // installed PWA (iOS standalone etc.): popups are unreliable there, use the redirect flow
       if (isStandalone()) await signInWithRedirect(auth, provider);
       else await signInWithPopup(auth, provider);
     } catch (e) {
