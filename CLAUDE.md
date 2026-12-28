@@ -138,19 +138,13 @@ Schema history:
 - **5:** new collection `households/{hid}/removals`. This is additive, so the migration only raises `schemaVersion`.
 - **6:** `animals.color`: a key of `ANIMAL_COLORS` (`src/lib/animalColors.ts`) or `null` (required; the rules accept exactly these keys). It colours the animal's two-letter avatar; `null` means a free colour is picked automatically (`animalBadges`). Existing animals get `null`.
 
-## Production cutover (v1 → v2)
+## Production
 
-Production (`vension-mgmt`) still runs the v1 app on the v1 collections `freezer`, `item` and `animalParts`. The v1 collections are never modified, so the v1 app keeps working until the switch.
-
-Only with the user's explicit approval, in this order:
-
-1. Take a fresh production backup. `--commit` on production requires a backup that is less than 24 h old.
-2. Rehearse offline: `node scripts/check-migration-chain.mjs <backup.json>`.
-3. Run `migrate-v2` (dry run, then `--commit --backup=…`), then `verify-v2`.
-4. Run `migrate-v3` → `migrate-v4` → `migrate-v5` → `migrate-v6`, each as a dry run first and then with `--commit --backup=…`.
-5. Deploy the rules with `deploy-rules.mjs --yes-production`. Then deploy the v2 app on Vercel right away.
-
-**Firebase Auth:** every domain the app is served from must be listed under Firebase Auth "Authorized domains". Don't change auth settings without a clear yes from the user.
+- **Production is on v2 (schema 6) since 2026-12-28.** The household data was migrated with `migrate-v2` … `migrate-v6`, and the v2 rules are deployed. The previous rules (deny all) are saved in `backups/`.
+- The v1 collections `freezer`, `item` and `animalParts` are still there, untouched. They are no longer used.
+- **Vercel deploys `master` to production on every push.** Preview builds of other branches are skipped by the project's "Ignored Build Step". `package.json` `engines.node` (26.x) overrides the Node version in the project settings.
+- Pushing to `master` ships immediately. For changes that need a migration, follow "Data structure changes" first, and push `master` only after the migration and the rules are on production.
+- **Firebase Auth:** every domain the app is served from must be listed under Firebase Auth "Authorized domains". Don't change auth settings without a clear yes from the user.
 
 ## Maintenance scripts (`scripts/`, firebase-admin, plain Node)
 
