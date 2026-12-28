@@ -37,7 +37,7 @@ service cloud.firestore {
         && isName(request.resource.data.name)
         && request.resource.data.ownerId == uid()
         && request.resource.data.memberIds == [uid()]
-        && request.resource.data.schemaVersion == 5
+        && request.resource.data.schemaVersion == 6
         && request.resource.data.createdAt == request.time;
 
       allow update: if signedIn() && uid() in resource.data.memberIds && (ownerUpdate() || leave() || ownProfile());
@@ -95,8 +95,10 @@ service cloud.firestore {
     }
 
     function validAnimal(d) {
-      return d.keys().hasOnly(['name', 'parts', 'updatedAt'])
+      return d.keys().hasOnly(['name', 'color', 'parts', 'updatedAt'])
         && isName(d.name)
+        // keys of ANIMAL_COLORS in src/lib/animalColors.ts
+        && 'color' in d && (d.color == null || d.color in ['red', 'orange', 'amber', 'green', 'teal', 'blue', 'purple', 'pink', 'brown'])
         && d.parts is map && d.parts.size() <= 100;
     }
 

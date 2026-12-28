@@ -16,12 +16,14 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AddRounded from '@mui/icons-material/AddRounded';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
+import { ColorPicker } from '@/components/prices/ColorPicker';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useData } from '@/components/DataProvider';
 import { useFeedback } from '@/components/Feedback';
 import { Sheet } from '@/components/Sheet';
+import { animalColorSx, type AnimalColor } from '@/lib/animalColors';
 import { centsToInput, formatEuro } from '@/lib/format';
-import { createAnimal, deleteAnimal, deletePart, renameAnimal, savePart } from '@/lib/repo';
+import { createAnimal, deleteAnimal, deletePart, savePart, updateAnimal } from '@/lib/repo';
 import { animalFormSchema, fieldErrors, partFormSchema, type Animal } from '@/lib/schema';
 
 type PartEdit = { animal: Animal; partId: string | null };
@@ -40,7 +42,12 @@ export function PricesView() {
         <Typography variant="h5" component="h1" sx={{ fontWeight: 700, flex: 1 }}>
           Preise
         </Typography>
-        <Button variant="contained" startIcon={<AddRounded />} onClick={() => setAnimalEdit({ animal: null })} sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
+        <Button
+          variant="contained"
+          startIcon={<AddRounded />}
+          onClick={() => setAnimalEdit({ animal: null })}
+          sx={{ display: { xs: 'none', md: 'inline-flex' } }}
+        >
           Tierart
         </Button>
       </Box>
@@ -68,11 +75,18 @@ export function PricesView() {
         color="primary"
         aria-label="Tierart hinzufügen"
         onClick={() => setAnimalEdit({ animal: null })}
-        sx={{ display: { md: 'none' }, position: 'fixed', right: 16, bottom: 'calc(80px + env(safe-area-inset-bottom))' }}>
+        sx={{ display: { md: 'none' }, position: 'fixed', right: 16, bottom: 'calc(80px + env(safe-area-inset-bottom))' }}
+      >
         <AddRounded />
       </Fab>
 
-      {partEdit && <PartSheet {...partEdit} used={partEdit.partId ? usage(partEdit.animal.id, partEdit.partId) : 0} onClose={() => setPartEdit(null)} />}
+      {partEdit && (
+        <PartSheet
+          {...partEdit}
+          used={partEdit.partId ? usage(partEdit.animal.id, partEdit.partId) : 0}
+          onClose={() => setPartEdit(null)}
+        />
+      )}
       {animalEdit && <AnimalSheet animal={animalEdit.animal} onClose={() => setAnimalEdit(null)} />}
     </Box>
   );
@@ -99,7 +113,7 @@ function AnimalCard({
   return (
     <Paper variant="outlined" sx={{ breakInside: 'avoid', mb: 2, display: 'inline-block', width: '100%' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', pl: 2, pr: 1, py: 1 }}>
-        <Typography variant="h6" sx={{ flex: 1, fontWeight: 600 }}>
+        <Typography variant="h6" sx={[{ flex: 1, fontWeight: 600 }, animalColorSx(animal.color)]}>
           {animal.name}
         </Typography>
         <IconButton aria-label={`${animal.name}: weitere Aktionen`} onClick={e => setMenu(e.currentTarget)}>
@@ -110,15 +124,17 @@ function AnimalCard({
             onClick={() => {
               setMenu(null);
               onRename();
-            }}>
-            Umbenennen
+            }}
+          >
+            Bearbeiten
           </MenuItem>
           <MenuItem
             disabled={used > 0}
             onClick={() => {
               setMenu(null);
               setConfirm(true);
-            }}>
+            }}
+          >
             {used > 0 ? `Löschen (noch ${used} Einträge)` : 'Löschen'}
           </MenuItem>
         </Menu>
@@ -126,7 +142,10 @@ function AnimalCard({
       <List dense disablePadding>
         {parts.map(([id, p]) => (
           <ListItemButton key={id} onClick={() => onEditPart(id)} sx={{ borderTop: 1, borderColor: 'divider' }}>
-            <ListItemText primary={p.name} secondary={usage(animal.id, id) ? `${usage(animal.id, id)} im Bestand` : undefined} />
+            <ListItemText
+              primary={p.name}
+              secondary={usage(animal.id, id) ? `${usage(animal.id, id)} im Bestand` : undefined}
+            />
             <Typography sx={{ fontWeight: 600, color: p.priceCents === null ? 'warning.main' : 'text.primary' }}>
               {p.priceCents === null ? 'kein Preis' : formatEuro(p.priceCents)}
             </Typography>
@@ -163,7 +182,9 @@ function PartSheet({ animal, partId, used, onClose }: PartEdit & { used: number;
   const save = () => {
     const parsed = partFormSchema.safeParse({ name, price });
     if (!parsed.success) return setErrors(fieldErrors(parsed.error));
-    const duplicate = Object.entries(animal.parts).some(([id, p]) => id !== partId && p.name.toLowerCase() === parsed.data.name.toLowerCase());
+    const duplicate = Object.entries(animal.parts).some(
+      ([id, p]) => id !== partId && p.name.toLowerCase() === parsed.data.name.toLowerCase()
+    );
     if (duplicate) return setErrors({ name: `${parsed.data.name} gibt es bei ${animal.name} schon.` });
     run(savePart(household!.id, animal.id, { name: parsed.data.name, priceCents: parsed.data.price }, partId ?? undefined));
     notify('Preis gespeichert', { severity: 'success' });
@@ -192,16 +213,30 @@ function PartSheet({ animal, partId, used, onClose }: PartEdit & { used: number;
             Speichern
           </Button>
         </>
-      }>
+      }
+    >
       <Stack spacing={2.5} sx={{ pt: 1 }}>
-        <TextField label="Fleischart" value={name} onChange={e => setName(e.target.value)} error={Boolean(errors.name)} helperText={errors.name} autoFocus={!part} />
+        <TextField
+          label="Fleischart"
+          value={name}
+          onChange={e => setName(e.target.value)}
+          error={Boolean(errors.name)}
+          helperText={errors.name}
+          autoFocus={!part}
+        />
         <TextField
           label="Preis"
           value={price}
           onChange={e => setPrice(e.target.value)}
           error={Boolean(errors.price)}
-          helperText={errors.price ?? 'pro kg – oder pro Stück, wenn du Einträge „pro Stück“ abrechnest. Leer lassen = noch kein Preis.'}
-          slotProps={{ htmlInput: { inputMode: 'decimal' }, input: { endAdornment: <Typography color="text.secondary">€</Typography> } }}
+          helperText={
+            errors.price ??
+            'pro kg – oder pro Stück, wenn du Einträge „pro Stück“ abrechnest. Leer lassen = noch kein Preis.'
+          }
+          slotProps={{
+            htmlInput: { inputMode: 'decimal' },
+            input: { endAdornment: <Typography color="text.secondary">€</Typography> },
+          }}
         />
       </Stack>
     </Sheet>
@@ -212,6 +247,7 @@ function AnimalSheet({ animal, onClose }: { animal: Animal | null; onClose: () =
   const { household, animals } = useData();
   const { notify, run } = useFeedback();
   const [name, setName] = useState(animal?.name ?? '');
+  const [color, setColor] = useState<AnimalColor | null>(animal?.color ?? null);
   const [partName, setPartName] = useState('');
   const [price, setPrice] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -222,7 +258,7 @@ function AnimalSheet({ animal, onClose }: { animal: Animal | null; onClose: () =
     if (animals.some(a => a.id !== animal?.id && a.name.toLowerCase() === parsedName.data.name.toLowerCase()))
       return setErrors({ name: `${parsedName.data.name} gibt es schon.` });
     if (animal) {
-      run(renameAnimal(household!.id, animal.id, parsedName.data.name));
+      run(updateAnimal(household!.id, animal.id, parsedName.data.name, color));
     } else {
       let first;
       if (partName.trim() || price.trim()) {
@@ -233,9 +269,9 @@ function AnimalSheet({ animal, onClose }: { animal: Animal | null; onClose: () =
         }
         first = { name: parsedPart.data.name, priceCents: parsedPart.data.price };
       }
-      run(createAnimal(household!.id, parsedName.data.name, first));
+      run(createAnimal(household!.id, parsedName.data.name, color, first));
     }
-    notify(animal ? 'Umbenannt' : `${parsedName.data.name} angelegt`, { severity: 'success' });
+    notify(animal ? 'Gespeichert' : `${parsedName.data.name} angelegt`, { severity: 'success' });
     onClose();
   };
 
@@ -243,27 +279,47 @@ function AnimalSheet({ animal, onClose }: { animal: Animal | null; onClose: () =
     <Sheet
       open
       onClose={onClose}
-      title={animal ? 'Tierart umbenennen' : 'Neue Tierart'}
+      title={animal ? 'Tierart bearbeiten' : 'Neue Tierart'}
       actions={
         <Button variant="contained" fullWidth onClick={save}>
           Speichern
         </Button>
-      }>
+      }
+    >
       <Stack spacing={2.5} sx={{ pt: 1 }}>
-        <TextField label="Tierart" placeholder="z. B. Reh" value={name} onChange={e => setName(e.target.value)} error={Boolean(errors.name)} helperText={errors.name} autoFocus />
+        <TextField
+          label="Tierart"
+          placeholder="z. B. Reh"
+          value={name}
+          onChange={e => setName(e.target.value)}
+          error={Boolean(errors.name)}
+          helperText={errors.name}
+          autoFocus
+        />
+        <ColorPicker value={color} onChange={setColor} />
         {!animal && (
           <>
             <Typography variant="body2" color="text.secondary">
               Erste Fleischart (optional, weitere kannst du danach hinzufügen)
             </Typography>
-            <TextField label="Fleischart" placeholder="z. B. Keule" value={partName} onChange={e => setPartName(e.target.value)} error={Boolean(errors.partName)} helperText={errors.partName} />
+            <TextField
+              label="Fleischart"
+              placeholder="z. B. Keule"
+              value={partName}
+              onChange={e => setPartName(e.target.value)}
+              error={Boolean(errors.partName)}
+              helperText={errors.partName}
+            />
             <TextField
               label="Preis"
               value={price}
               onChange={e => setPrice(e.target.value)}
               error={Boolean(errors.price)}
               helperText={errors.price}
-              slotProps={{ htmlInput: { inputMode: 'decimal' }, input: { endAdornment: <Typography color="text.secondary">€</Typography> } }}
+              slotProps={{
+                htmlInput: { inputMode: 'decimal' },
+                input: { endAdornment: <Typography color="text.secondary">€</Typography> },
+              }}
             />
           </>
         )}

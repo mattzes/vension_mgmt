@@ -2,7 +2,6 @@
 
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import NextLink from 'next/link';
-import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -11,7 +10,6 @@ import Divider from '@mui/material/Divider';
 import Fab from '@mui/material/Fab';
 import InputAdornment from '@mui/material/InputAdornment';
 import List from '@mui/material/List';
-import ListItemAvatar from '@mui/material/ListItemAvatar';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import ListSubheader from '@mui/material/ListSubheader';
@@ -32,6 +30,7 @@ import VisibilityRounded from '@mui/icons-material/VisibilityRounded';
 import { useData } from '@/components/DataProvider';
 import { Sheet } from '@/components/Sheet';
 import { useLookup } from '@/hooks/useLookup';
+import { animalColorSx } from '@/lib/animalColors';
 import { formatEuro, formatMonth, formatQuantity, freeCount, reservedCount } from '@/lib/format';
 import type { Item } from '@/lib/schema';
 import { ItemDetails } from './ItemDetails';
@@ -161,6 +160,8 @@ export function InventoryView() {
 
   const selected = items.find(i => i.id === selectedId) ?? null;
   const usedAnimals = animals.filter(a => items.some(i => i.animalId === a.id));
+  // width of the animal column, so the cuts line up like at a tab stop
+  const animalCh = Math.min(12, Math.max(4, ...usedAnimals.map(a => a.name.length)));
   const selectedAnimals = new Set(animalFilter.filter(id => usedAnimals.some(a => a.id === id)));
   const toggleAnimal = (id: string) =>
     setAnimalFilter(selectedAnimals.has(id) ? [...selectedAnimals].filter(a => a !== id) : [...selectedAnimals, id]);
@@ -315,6 +316,7 @@ export function InventoryView() {
                       <ItemRow
                         key={i.id}
                         item={i}
+                        animalCh={animalCh}
                         showLocation={sort !== 'drawer'}
                         showFreezer={!activeFreezer && freezers.length > 1}
                         selected={twoPane && i.id === selectedId}
@@ -391,12 +393,14 @@ export function InventoryView() {
 
 function ItemRow({
   item,
+  animalCh,
   showLocation,
   showFreezer,
   selected,
   onClick,
 }: {
   item: Item;
+  animalCh: number;
   showLocation: boolean; // date-sorted list: the month is the group heading, show where the item is instead
   showFreezer: boolean;
   selected: boolean;
@@ -420,23 +424,37 @@ function ItemRow({
         }),
       }}
     >
-      <ListItemAvatar sx={{ minWidth: 52 }}>
-        <Avatar
-          sx={{
-            bgcolor: fullyReserved ? 'action.disabled' : 'primary.main',
-            color: 'primary.contrastText',
-            fontWeight: 700,
-            width: 40,
-            height: 40,
-          }}
-        >
-          {animal.slice(0, 1).toUpperCase()}
-        </Avatar>
-      </ListItemAvatar>
       <ListItemText
-        primary={`${animal} · ${lookup.partName(item)}`}
+        primary={
+          <Box component="span" sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, minWidth: 0 }}>
+            <Box
+              component="span"
+              sx={[
+                {
+                  width: `calc(${animalCh}ch + 4px)`,
+                  maxWidth: '40%',
+                  flexShrink: 0,
+                  color: 'text.secondary',
+                  fontWeight: 500,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                },
+                animalColorSx(lookup.animalById.get(item.animalId)?.color ?? null),
+              ]}
+            >
+              {animal}
+            </Box>
+            <Box
+              component="span"
+              sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+            >
+              {lookup.partName(item)}
+            </Box>
+          </Box>
+        }
         secondary={`${formatQuantity(item)} · ${showLocation ? location(item, showFreezer, lookup) : formatMonth(item.frozenAt.toDate())}`}
-        slotProps={{ primary: { sx: { fontWeight: 600 }, noWrap: true }, secondary: { noWrap: true } }}
+        slotProps={{ secondary: { noWrap: true } }}
       />
       <Box sx={{ textAlign: 'right', ml: 1, flexShrink: 0 }}>
         {item.private ? (

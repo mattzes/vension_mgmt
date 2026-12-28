@@ -114,9 +114,9 @@ const cleanup = async () => {
 try {
   await cleanup();
   // fixture via admin (bypasses rules)
-  await db.doc(`households/${HID}`).set({ name: 'Testhaushalt', ownerId: OWNER, memberIds: [OWNER, MEMBER], createdAt: new Date(), schemaVersion: 5 });
+  await db.doc(`households/${HID}`).set({ name: 'Testhaushalt', ownerId: OWNER, memberIds: [OWNER, MEMBER], createdAt: new Date(), schemaVersion: 6 });
   await db.doc(`households/${HID}/freezers/f1`).set({ name: 'Truhe', drawerCount: 5, sortOrder: 0 });
-  await db.doc(`households/${HID}/animals/reh`).set({ name: 'Reh', parts: { keule: { name: 'Keule', priceCents: 1850 } } });
+  await db.doc(`households/${HID}/animals/reh`).set({ name: 'Reh', color: null, parts: { keule: { name: 'Keule', priceCents: 1850 } } });
   await db.doc(`households/${HID}/items/i1`).set(validItem({ createdBy: OWNER }));
   await db.doc(`users/${MEMBER}`).set({ householdIds: [HID], activeHouseholdId: HID });
 
@@ -150,7 +150,7 @@ try {
   await expect('member creates private item with reservations', create(member, `${H}/items`, 'i14', validItem({ private: true, reservations: [{ name: 'Opa', count: 1 }] })), false);
   await expect('member creates item with private as string', create(member, `${H}/items`, 'i15', validItem({ private: 'ja' })), false);
   await expect('member creates item with reservations as string', create(member, `${H}/items`, 'i11', validItem({ reservations: 'Opa' })), false);
-  await expect('outsider creates household with old schema 4', createHousehold(outsider, `${P}old`, { name: 'Alt', ownerId: OUTSIDER, memberIds: [OUTSIDER], schemaVersion: 4 }), false);
+  await expect('outsider creates household with old schema 5', createHousehold(outsider, `${P}old`, { name: 'Alt', ownerId: OUTSIDER, memberIds: [OUTSIDER], schemaVersion: 5 }), false);
   await expect('member restores owner\'s item (undo)', create(member, `${H}/items`, 'i7', validItem({ createdBy: OWNER })), true);
   await expect('member updates item count', patch(member, `${H}/items/i1`, { count: 2 }), true);
   await expect('member changes createdBy', patch(member, `${H}/items/i1`, { createdBy: MEMBER }), false);
@@ -180,6 +180,10 @@ try {
     results.push({ name: 'price really updated to 1900', ok: price === 1900, status: price });
     console.log(`${price === 1900 ? '✔' : '✖'} CHECK price really updated to 1900 (is ${price})`);
   }
+  await expect('member sets animal colour', patch(member, `${H}/animals/reh`, { color: 'green' }), true);
+  await expect('member sets unknown animal colour', patch(member, `${H}/animals/reh`, { color: '#ff0000' }), false);
+  await expect('member creates animal with colour', create(member, `${H}/animals`, 'rot', { name: 'Rotwild', color: 'red', parts: {} }), true);
+  await expect('member creates animal without colour field', create(member, `${H}/animals`, 'dam', { name: 'Damwild', parts: {} }), false);
   await expect('outsider updates a price', patch(outsider, `${H}/animals/reh`, { 'parts.keule': { name: 'Keule', priceCents: 1 } }), false);
 
   console.log('-- household');
@@ -191,8 +195,8 @@ try {
   await expect('owner adds outsider to memberIds directly', patch(owner, H, { memberIds: [OWNER, MEMBER, OUTSIDER] }), false);
   await expect('owner changes ownerId', patch(owner, H, { ownerId: MEMBER }), false);
   await expect('owner deletes household via client', del(owner, H), false);
-  await expect('outsider creates own household', createHousehold(outsider, OWN_HID, { name: 'Meins', ownerId: OUTSIDER, memberIds: [OUTSIDER], schemaVersion: 5 }), true);
-  await expect('outsider creates household owned by someone else', createHousehold(outsider, `${P}stolen`, { name: 'X', ownerId: OWNER, memberIds: [OWNER, OUTSIDER], schemaVersion: 5 }), false);
+  await expect('outsider creates own household', createHousehold(outsider, OWN_HID, { name: 'Meins', ownerId: OUTSIDER, memberIds: [OUTSIDER], schemaVersion: 6 }), true);
+  await expect('outsider creates household owned by someone else', createHousehold(outsider, `${P}stolen`, { name: 'X', ownerId: OWNER, memberIds: [OWNER, OUTSIDER], schemaVersion: 6 }), false);
   await expect('owner tries to leave', patch(owner, H, { memberIds: [MEMBER] }), false);
   await expect('member leaves', patch(member, H, { memberIds: [OWNER] }), true);
   await expect('former member reads household', get(member, H), false);

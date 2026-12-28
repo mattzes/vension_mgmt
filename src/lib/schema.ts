@@ -15,8 +15,10 @@
 //   3  items.reservedFor: string | null  ->  items.reservations: { name, count }[]  (scripts/migrate-v3-reservations.mjs)
 //   4  items.private: boolean, kept for the household, not for sale (scripts/migrate-v4-private.mjs)
 //   5  new collection households/{hid}/removals: every take-out, sold or private (scripts/migrate-v5-removals.mjs)
+//   6  animals.color: AnimalColor key | null, colours the animal name in lists (scripts/migrate-v6-animal-color.mjs)
 import { z } from 'zod';
 import { parseEuroToCents } from './price';
+import type { AnimalColor } from './animalColors';
 import type { Timestamp } from 'firebase/firestore';
 
 export type MemberProfile = { displayName: string | null; photoURL: string | null };
@@ -38,12 +40,12 @@ export type Household = {
   schemaVersion: number;
 };
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export type Freezer = { id: string; name: string; drawerCount: number; sortOrder: number };
 
 export type Part = { name: string; priceCents: number | null };
-export type Animal = { id: string; name: string; parts: Record<string, Part> };
+export type Animal = { id: string; name: string; color: AnimalColor | null; parts: Record<string, Part> };
 
 export type Unit = 'weight' | 'count';
 

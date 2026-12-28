@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, orderBy, query, setDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { firestore } from '@/lib/firebase';
+import { isAnimalColor } from '@/lib/animalColors';
 import type { Animal, Freezer, Household, Item, UserDoc } from '@/lib/schema';
 
 // Reading is tolerant of a not-yet-migrated v2 item (reservedFor); writing needs schema v3.
@@ -126,7 +127,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       onSnapshot(collection(db, base, 'animals'), s =>
         setAnimals({
           hid,
-          data: s.docs.map(d => ({ id: d.id, ...d.data() }) as Animal).sort((a, b) => a.name.localeCompare(b.name, 'de')),
+          data: s.docs.map(d => ({ id: d.id, ...d.data(), color: isAnimalColor(d.get('color')) ? d.get('color') : null }) as Animal).sort((a, b) => a.name.localeCompare(b.name, 'de')),
         })
       ),
       onSnapshot(collection(db, base, 'items'), s => setItems({ hid, data: s.docs.map(d => toItem(d.id, d.data())) })),

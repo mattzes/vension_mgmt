@@ -104,7 +104,7 @@ Server only: `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (with `\n` escaped;
 
 1. Bump `SCHEMA_VERSION` in `src/lib/schema.ts` and add a line to the version list at the top of that file.
 2. Write the conversion as a pure function in `scripts/migration/<name>.mjs` with `node:test` tests next to it. Map old data losslessly; report inconsistent data as an error instead of guessing.
-3. Write `scripts/migrate-v<N>-<name>.mjs`. For item-level changes, call `runItemMigration` from `scripts/lib/item-migration.mjs` (see `migrate-v4-private.mjs`), which already does all of the following:
+3. Write `scripts/migrate-v<N>-<name>.mjs`. For document-level changes in a household subcollection, call `runItemMigration` from `scripts/lib/item-migration.mjs` (items by default, other collections via `collection:`, see `migrate-v4-private.mjs` and `migrate-v6-animal-color.mjs`), which already does all of the following:
    - dry run by default, `--commit` to write;
    - idempotent;
    - writes per household in batches, together with the `schemaVersion` bump;
@@ -126,7 +126,8 @@ Schema history:
 - **2:** the v1 → v2 household model.
 - **3:** `items.reservedFor` → `items.reservations: { name, count }[]`. The sum must not exceed `count` (checked by the app). An old reservation becomes one reservation covering the whole entry.
 - **4:** `items.private: boolean` (required). Private entries are not for sale: no value in totals, no reservations (enforced by the rules). Existing entries become `private: false`.
-- **5:** new collection `households/{hid}/removals`: one doc per take-out (`kind: 'sold' | 'private'`, `count`, `priceCents` = total received or null, `valueCents` = stored value at the time, `buyer`, plus a snapshot of the item's names and package data). Additive, so the migration only raises `schemaVersion`. Prod cutover order: `migrate-v2` → `migrate-v3` → `migrate-v4` → `migrate-v5`.
+- **5:** new collection `households/{hid}/removals`: one doc per take-out (`kind: 'sold' | 'private'`, `count`, `priceCents` = total received or null, `valueCents` = stored value at the time, `buyer`, plus a snapshot of the item's names and package data). Additive, so the migration only raises `schemaVersion`. 
+- **6:** `animals.color`: a key of `ANIMAL_COLORS` (`src/lib/animalColors.ts`) or `null` (required; the rules accept exactly these keys). It colours the animal name in the inventory list. Existing animals get `null`. Prod cutover order: `migrate-v2` → `migrate-v3` → `migrate-v4` → `migrate-v5` → `migrate-v6`.
 
 ## Maintenance scripts (`scripts/`, firebase-admin, plain Node)
 
@@ -137,13 +138,14 @@ R="--require ./scripts/lib/node26-compat.cjs"
 node $R --env-file=<env> scripts/backup-firestore.mjs        # read-only JSON dump -> backups/<project>_firestore-<ts>.json (+ .sha256)
 node $R --env-file=<env> scripts/restore-firestore.mjs <backup.json> [--replace] [--commit]  # dry run by default; verifies every doc
 node $R --env-file=<env> scripts/deploy-rules.mjs [--dry-run]  # firestore.rules via REST, backs up active rules first
-node $R --env-file=.env.local scripts/test-rules.mjs          # 61 allow/deny checks with temporary test users (never prod)
+node $R --env-file=.env.local scripts/test-rules.mjs          # 65 allow/deny checks with temporary test users (never prod)
 node $R --env-file=<env> scripts/analyze-prod.mjs            # read-only data report
 node $R --env-file=<env> scripts/migrate-v2.mjs [--source=firestore|<backup.json>] [--owner-map=a:b] [--anonymize] [--commit] [--backup=<file>] [--reset]
 node $R --env-file=<env> scripts/verify-v2.mjs  [--source=firestore|<backup.json>]
 node $R --env-file=<env> scripts/migrate-v3-reservations.mjs [--commit] [--backup=<file>]  # schema 2 -> 3, idempotent, self-verifying
 node $R --env-file=<env> scripts/migrate-v4-private.mjs [--commit] [--backup=<file>]       # schema 3 -> 4 (items.private), same guarantees
 node $R --env-file=<env> scripts/migrate-v5-removals.mjs [--commit] [--backup=<file>]      # schema 4 -> 5 (removals collection, version bump only)
+node $R --env-file=<env> scripts/migrate-v6-animal-color.mjs [--commit] [--backup=<file>]   # schema 5 -> 6 (animals.color = null)
 node --test scripts/migration/                               # unit tests of the v1 -> v2 transform
 ```
 

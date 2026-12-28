@@ -15,6 +15,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { firestore } from './firebase';
+import type { AnimalColor } from './animalColors';
 import { SCHEMA_VERSION, type Item, type ItemFormOutput, type Part, type Removal, type RemovalKind } from './schema';
 import { freeCount } from './format';
 
@@ -215,15 +216,16 @@ export const deleteFreezer = (hid: string, id: string, itemIds: string[]) => {
 
 // ---------------------------------------------------------------- animals / parts (prices)
 
-export const createAnimal = (hid: string, name: string, firstPart?: Part) =>
+export const createAnimal = (hid: string, name: string, color: AnimalColor | null, firstPart?: Part) =>
   setDoc(doc(collection(db(), hpath(hid, 'animals'))), {
     name,
+    color,
     parts: firstPart ? { [newId()]: firstPart } : {},
     updatedAt: serverTimestamp(),
   });
 
-export const renameAnimal = (hid: string, aid: string, name: string) =>
-  updateDoc(doc(db(), hpath(hid, 'animals', aid)), { name, updatedAt: serverTimestamp() });
+export const updateAnimal = (hid: string, aid: string, name: string, color: AnimalColor | null) =>
+  updateDoc(doc(db(), hpath(hid, 'animals', aid)), { name, color, updatedAt: serverTimestamp() });
 
 export const deleteAnimal = (hid: string, aid: string) =>
   writeBatch(db()).delete(doc(db(), hpath(hid, 'animals', aid))).commit();
