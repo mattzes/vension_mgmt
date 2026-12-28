@@ -4,7 +4,7 @@
 // v1 input:  { freezer: Doc[], item: Doc[], animalParts: Doc[] }, Doc = { id, data, createTime?, updateTime? }
 // v2 output: { households: Household[], users: { [uid]: hid[] }, report }
 //
-// Rules (see the plan, Phase 2):
+// Rules:
 // - one household per v1 owner (userId), owner = ownerMap[userId] ?? userId
 // - freezer and item doc IDs are kept; animal/part IDs are deterministic slugs
 // - prices: euros -> integer cents; weights stay grams; nothing is dropped silently:
@@ -267,10 +267,3 @@ export const transformV1 = (v1, { ownerMap = {}, anonymize = false, now = new Da
   return { households, users, report };
 };
 
-// Value of one v2 item in cents (null if the part has no price). Used by the app and by verify-v2.
-export const itemValueCents = (item, priceCents) => {
-  if (priceCents === null || priceCents === undefined) return null;
-  if (item.unit === 'count') return priceCents * item.count;
-  if (item.weightPerPackageG === null) return null;
-  return Math.round((priceCents * item.weightPerPackageG * item.count) / 1000);
-};

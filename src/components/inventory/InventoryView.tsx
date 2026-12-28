@@ -255,7 +255,6 @@ export function InventoryView() {
         </Stack>
       </Box>
 
-      {/* grouped list */}
       {groups.length === 0 ? (
         <Box sx={{ textAlign: 'center', py: 6, px: 2 }}>
           <Typography color="text.secondary">

@@ -1,5 +1,5 @@
 // Schema 5 -> 6: animals.color (key of ANIMAL_COLORS in src/lib/animalColors.ts, or null).
-// Existing animals get color: null (shown in the default text colour, as before). Lossless: nothing else changes.
+// Existing animals get color: null (= automatic colour). Lossless: nothing else changes.
 
 export const FROM_VERSION = 5;
 export const TO_VERSION = 6;

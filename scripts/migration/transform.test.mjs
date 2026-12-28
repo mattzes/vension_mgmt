@@ -2,7 +2,7 @@
 // Fixtures mirror the edge cases found in the production backup of 2026-12-23.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { transformV1, householdIdFor, slugify, itemValueCents, NO_OWNER } from './transform.mjs';
+import { transformV1, householdIdFor, slugify, NO_OWNER } from './transform.mjs';
 
 const ts = (seconds = 1730000000) => ({ __type: 'timestamp', seconds, nanoseconds: 0 });
 const doc = (id, data, createTime = '2024-11-07T23:01:53.263Z') => ({ id, data, createTime, updateTime: createTime });
@@ -155,9 +155,3 @@ test('slug collisions get suffixes deterministically', () => {
   assert.equal(slugify('Rücken & Keule'), 'ruecken-keule');
 });
 
-test('itemValueCents: weight x count, count items per piece, null price', () => {
-  assert.equal(itemValueCents({ unit: 'weight', weightPerPackageG: 500, count: 3 }, 1850), 2775);
-  assert.equal(itemValueCents({ unit: 'count', weightPerPackageG: null, count: 12 }, 250), 3000);
-  assert.equal(itemValueCents({ unit: 'weight', weightPerPackageG: 500, count: 1 }, 0), 0);
-  assert.equal(itemValueCents({ unit: 'weight', weightPerPackageG: 500, count: 1 }, null), null);
-});

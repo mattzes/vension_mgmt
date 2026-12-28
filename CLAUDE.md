@@ -2,101 +2,109 @@
 
 ## Project overview
 
-**Vension MGMT** is a PWA for managing game meat (Wildfleisch) stored in freezers: inventory per freezer/drawer, prices per animal and cut, and freezer administration. It supports multiple users, and all data is meant to be scoped by Firebase UID.
+**Vension MGMT** is a mobile-first PWA for managing game meat (Wildfleisch) in freezers. It covers the inventory per freezer and drawer, prices per animal and cut, reservations for people, take-outs (sold or used privately) with statistics, and shared households.
 
-**Stack:** Next.js 13.4.13 (App Router), React 18, TypeScript (strict), MUI 5 + Emotion (`src/components/ThemeRegistry/`), material-react-table v1, Joi, Firebase Auth (client SDK v11), firebase-admin v13 (Firestore and token verification, server only).
+**Stack:** Next.js 16 (App Router, Turbopack), React 19, TypeScript (strict), MUI 9 + Emotion, zod 4, Firebase client SDK 13 (Auth and Firestore with an offline cache), firebase-admin 14 (server routes and scripts only). It is hosted on Vercel.
 
-- **UI language is German.** Write all new user-facing strings and API error messages in German. Code and identifiers stay English.
-- The spelling `vension` (for "venison") is used throughout: types, contexts, the app name. It is intentional, so do not rename it.
+- Next 16 differs from older versions: read `AGENTS.md` and the docs in `node_modules/next/dist/docs/` before using unfamiliar Next APIs.
+- **UI language is German.** All user-facing strings and API error messages are German. Code, identifiers and comments are English.
+- The spelling `vension` (for "venison") is intentional. Do not rename it.
 
 ## Commands
 
 ```bash
-npm run dev     # dev server on http://localhost:3000
+npm run dev          # http://localhost:3000; for a phone in the LAN: npm run dev -- --hostname 0.0.0.0 with DEV_ORIGINS=<ip>
 npm run build
-npm run start
-npm run lint    # next lint (next/core-web-vitals)
+npm run lint         # eslint 10 flat config (next core-web-vitals + typescript), scripts/ is ignored
+npm run typecheck    # tsc --noEmit
+npm test             # node --test: scripts/migration/ (incl. the full migration chain) and src/lib/*.test.ts
 ```
 
-There is no test framework and no CI. Formatting follows `.prettierrc`: single quotes, `printWidth: 125`, `arrowParens: "avoid"`, `jsxBracketSameLine: true`, `trailingComma: "es5"`.
+- Formatting follows `.prettierrc`: single quotes, `printWidth: 125`, `arrowParens: "avoid"`, `trailingComma: "es5"`. Some older files are not prettier-clean. Format only the files you write or change heavily; don't reformat unrelated files.
+- There is no CI. Before committing, run typecheck, lint and test.
+- **Stale dev modules:** if the browser reports `<fn> is not a function` after an export was renamed or removed, or after `npm run build` ran next to `next dev`, the dev server is serving stale modules. Stop it, `rm -rf .next`, then start it again.
 
 ## Architecture
 
-- Path alias: `@/*` → `src/*`.
-- `/` permanently redirects to `/inventory` (`next.config.js`). PWA manifest: `src/app/manifest.tsx`.
-- Pages `src/app/{inventory,pricing,freezer}/page.tsx` are client components wrapped in `withAuth` (`src/hoc/withAuth.tsx`). `src/app/login/page.tsx` is the "please log in" screen. Login itself is triggered from `src/components/auth/UserButton.tsx` in the NavBar.
-- Provider tree (`src/app/layout.tsx`): `ThemeRegistry` → `AuthContextProvider` → `AlertContextProvider` → `NavBar` + page.
-- Contexts:
-  - `src/context/AuthContext.tsx`: `user`, `googleSignIn`, `logOut`, `fetchWithToken(url, method, body?)`.
-  - `src/context/AlertContext.tsx`: toast (`setAlertData`), confirm dialog (`setConfirmAlertData`), `handleRequestError(res)` (shows `body.message`).
-  - `src/context/InventoryContext.tsx`: freezers with items and animals, optimistic add, update and delete. Used only under `/inventory`.
-- **Data access goes only through API routes using firebase-admin** (`src/util/firebaseAdmin.tsx`). The client Firebase SDK (`src/util/firebaseConfig.tsx`) is used **only for auth**. Client code must call APIs via `fetchWithToken`, never plain `fetch` and never client-side Firestore.
+- Path alias: `@/*` → `src/*`. `/` redirects to `/inventory`. The v1 URLs `/pricing` and `/freezer` redirect to `/prices` and `/freezers` (`next.config.ts`).
+- **Data access:** the client reads and writes **Firestore directly**. `firestore.rules` is the only access control, so every write path must be covered by the rules. Only operations that the rules cannot express go through API routes with firebase-admin:
+  - deleting a household;
+  - creating and accepting invites.
+- Provider tree: `src/app/layout.tsx` is ThemeProvider → `AuthProvider` → `FeedbackProvider`. `src/app/(app)/layout.tsx` redirects to `/login?returnTo=` when signed out, then renders `DataProvider`. It shows `Onboarding` when the user has no household and `AppShell` otherwise.
+- **Pages** in `src/app/(app)/`:
+  - `inventory`
+  - `prices`
+  - `freezers`
+  - `stats`
+  - `household`
 
-### API routes (`src/app/api/`)
+  Each page renders one view from `src/components/<area>/`.
+- **Outside the app shell:** `/login` and `/join/[code]` (accept an invite).
 
-| Route | Methods | Notes |
-|---|---|---|
-| `freezer` | GET, POST, PUT, DELETE | PUT refuses (409) to reduce `drawerCount` below occupied drawers. DELETE also deletes the freezer's items. |
-| `freezer/withItems` | GET | Freezers with `vensions[]` and the price joined in |
-| `item` | POST, PUT, DELETE | POST returns the created item with its price |
-| `price` | GET, POST, PUT, DELETE | Keyed by `{animal, animalPart}`. Exports `getPrice()` |
-| `price/all` | GET | Flattened `{animal, animalPart, price}[]` |
-| `animal` | GET | Raw `animalParts` docs |
-| `verifyToken` | POST | Public. Verifies a Firebase ID token for the middleware |
+### Client modules
 
-### Firestore data model
+- `src/components/AuthProvider.tsx`: Google sign-in. It uses a popup, and the redirect flow in an installed PWA. `status` is `loading | signedIn | signedOut`. Signing out also clears the offline cache.
+- `src/components/DataProvider.tsx`: `onSnapshot` listeners for the user doc, all of the user's households, and the active household's freezers, animals and items. Snapshots are tagged with their household ID, so switching households never shows old data. It also normalises the documents it reads, for example `toItem`.
+- `src/hooks/useLookup.ts`: resolves IDs to names, prices, values, `hasDrawers` and the animal `badge`, which is its two-letter initials plus colour.
+- `src/hooks/useRemovals.ts`: take-outs for the statistics page only.
+- `src/lib/repo.ts`: **all client writes.** Each function returns the Firestore promise (batches where several docs change). With the offline cache, the change is visible immediately through the listeners.
+- `src/components/Feedback.tsx`:
+  - `run(promise, errorMessage)` fires a write without awaiting it and shows a German error if it fails;
+  - `notify(message, { undo })` shows a snackbar.
 
-- `freezer`: `{ name, drawerCount, userId }`
-- `item`: `{ freezerId, drawerNumber (number | 'Nicht Zugewiesen'), animal, animalPart, weight, count, date: Timestamp, reservedFor, userId }`
-- `animalParts`: `{ name, parts: Record<partName, price>, userId }`, one doc per animal per user. Parts are updated with dot notation (`parts.<name>`).
-- The price is **not stored on items**. It is joined from `animalParts` at read time. Dates are sent to the client as epoch ms and stored as `Timestamp`.
-- Shared types and `pepareVensionForDB` are in `src/general_types.tsx`. `src/mocked_general_data.tsx` is legacy mock data.
+  Undo works by writing back the previous state, for example `restoreItem` or `undoTakeOut`.
+- `src/lib/schema.ts`: types, `SCHEMA_VERSION`, and the zod form schemas with German messages. Form values arrive as strings and the schemas parse them.
+- `src/lib/format.ts` and `src/lib/price.ts`: values and formatting (German locale), with unit tests. `src/lib/animalColors.ts`: the colour palette and the initials and colour assignment, with unit tests.
+- **UI building blocks:**
+  - `Sheet`: a bottom sheet on phones (swipe down to close) and a dialog from `md` up;
+  - `ChipSelect`;
+  - `NumberStepper`;
+  - `ConfirmDialog`;
+  - `Summary` / `Stat`.
 
-### Conventions in route handlers
+  On tablets, inventory details use a two-pane layout.
 
-- Read the user via `req.headers.get('x-user-uid')`, set by the middleware. This relies on undocumented Next 13.4 behaviour; see Known issue 1.
-- Scope every query with `.where('userId', '==', userId)`, check `doc.data().userId === userId` before update or delete, and strip `userId` from responses.
-- Status codes: 201 for create, 202 for update/delete, 404 for not found or not owned, 409 for conflicts or domain errors.
-- Validation: Joi schemas with German messages in `src/validation.tsx` (`validateVension`, `validatePrice`, `validateFreezer`). They currently run **only client-side** in the RecordForms.
-- **A price of 0 is valid.** Check existence with `in` or `!== undefined`, never with truthiness (see commit 2ff6b59).
+### Server (API routes, `runtime = 'nodejs'`)
 
-## Environment (`.env.local`, git-ignored)
+| Route | Purpose |
+|---|---|
+| `POST /api/invites` | Owner creates an invite code (8 characters, valid for 7 days, can be used several times) |
+| `POST /api/invites/accept` | Adds the caller as a member (idempotent) |
+| `DELETE /api/households/[hid]` | Owner deletes the household with all its subcollections and unlinks the members |
 
-Client (public): `NEXT_PUBLIC_API_KEY`, `NEXT_PUBLIC_AUTH_DOMAIN`, `NEXT_PUBLIC_PROJECT_ID`, `NEXT_PUBLIC_STORAGE_BUCKET`, `NEXT_PUBLIC_MESSAGING_SENDER_ID`, `NEXT_PUBLIC_APP_ID`. `NEXT_PUBLIC_MEASUREMENT_ID` and `NEXT_PUBLIC_BASE_URL` exist but are unused.
+- Route handlers use `handle()` and `requireUser(req)` from `src/lib/serverAuth.ts`. The ID token comes from `Authorization: Bearer`, and there is no middleware.
+- Throw `HttpError(status, germanMessage)` for expected errors. Anything else becomes a generic German 500 and is logged with `console.error`.
+- The client calls these routes through `api()` in `src/lib/api.ts`.
+- `src/lib/firebaseAdmin.ts` is server-only.
 
-Server only: `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (with `\n` escaped; `firebaseAdmin.tsx` unescapes it). Never give admin secrets a `NEXT_PUBLIC_` prefix. `NEXT_PUBLIC_PROJECT_ID` is reused by the admin SDK.
+### Firestore data model (schema 6)
 
-## Authentication flow (as implemented)
+Money is stored as integer cents and weight as integer grams.
 
-1. `UserButton` → `googleSignIn()` → `signInWithPopup(GoogleAuthProvider)`.
-2. `onAuthStateChanged` sets `user` in `AuthContext`. `withAuth` redirects to `/login` while `user` is null, and `/login` calls `router.back()` once a user exists.
-3. `fetchWithToken` attaches `Authorization: Bearer <await user.getIdToken()>`. The SDK refreshes the token automatically.
-4. `src/middleware.tsx` (Edge runtime, matcher `/api/{freezer,animal,price,item}/:path*`) extracts the token and POSTs it to `/api/verifyToken` (Node runtime), because firebase-admin cannot run on Edge.
-5. On success, the middleware sets `x-user-uid` / `x-user-email` (see Known issue 1), and the route handler uses `x-user-uid` to scope data. Items store `unit: 'weight' | 'count'` (optional, default `weight`). With `count`, the price is applied per piece and the weight is ignored.
+| Path | Fields |
+|---|---|
+| `users/{uid}` | `householdIds[]`, `activeHouseholdId`, `displayName`, `email`, `photoURL` (each user writes only their own doc) |
+| `households/{hid}` | `name`, `ownerId`, `memberIds[]`, `memberProfiles{uid: {displayName, photoURL}}`, `schemaVersion`, `createdAt`; migrated households also have `migratedFrom` |
+| `…/freezers/{fid}` | `name`, `drawerCount` (0–50; 0 = one big compartment without drawers), `sortOrder` |
+| `…/animals/{aid}` | `name`, `color` (palette key or `null` = automatic), `parts{partId: {name, priceCents \| null}}` |
+| `…/items/{iid}` | `freezerId`, `drawer` (number or `null`), `animalId`, `partId`, `unit` (`weight` \| `count`), `weightPerPackageG`, `count`, `frozenAt`, `reservations[{name, count}]`, `private`, `createdBy` |
+| `…/removals/{rid}` | one take-out: `kind` (`sold` \| `private`), `count`, `priceCents` (total received, or `null`), `valueCents` (stored value at the time), `buyer`, plus a snapshot of the item's IDs, names, unit and weight, `at`, `createdBy` |
+| `invites/{code}` | server only |
 
-## Known issues and pitfalls (read before touching auth)
+- **Value of an item:**
+  - weight items: price per kg × weight per package × count;
+  - count items: price per piece × count.
 
-### Critical
+  The value is `null` without a price. **A price of 0 is valid:** check with `=== null`, never with truthiness.
+- **Reservations:** the sum of `reservations[].count` never exceeds `count`. The app checks this, because the rules cannot loop over lists.
+- **Private entries** (`private: true`) are not for sale. They have no value in the totals and no reservations; the rules enforce the reservation part.
+- **Take-outs** (`takeOut` in `repo.ts`) lower the count, or delete the entry at 0, and create the removal in one batch. A take-out from a reservation is a sale to that person.
+- **Freezers:** reducing `drawerCount` is blocked while the removed drawers are occupied. Switching to 0 drawers moves every entry to `drawer: null`. Switching from 0 to drawers moves everything into drawer 1.
 
-1. **User-ID forwarding relies on undocumented Next 13.4 behaviour, and it will probably break on upgrade.** `src/middleware.tsx` sets `x-user-uid` on the *response* of `NextResponse.next()`. The documented API for passing data to the route handler is `NextResponse.next({ request: { headers } })`. In Next 13.4.13 the response headers still reach the handler and override a client-sent `x-user-uid`; this was verified at runtime in both `next dev` and `next start`. So user isolation works today, and spoofing the header has no effect. Don't count on this after upgrading Next. When upgrading, either pass the headers via `request: { headers }` (copy `req.headers`, then `set` the verified values), or better, verify the token directly in each Node route handler with a shared `requireUser(req)` helper and drop the middleware hop. After the change, re-test that a client-sent `x-user-uid` is ignored. Side effect today: `x-user-uid`/`x-user-email` are also sent back to the client as response headers (the user's own values only).
-2. **No server-side validation, and mass assignment.** `item` POST/PUT and `freezer` POST/PUT spread the request body straight into Firestore. A client can write arbitrary fields, including `userId`, which moves a doc to another owner. Validate with the Joi schemas on the server and whitelist the allowed fields.
+### Patterns
 
-### Auth UX and race conditions
-
-3. **No auth-loading state.** `user` is `null` until the first `onAuthStateChanged` callback, so `withAuth` redirects to `/login` on every hard reload or PWA cold start, and then `/login` calls `router.back()`. This causes flicker, lost deep links, and navigation out of the app if `/login` was the entry page. **Fix:** add `loading` to `AuthContext` (true until the first callback), render a spinner or nothing in `withAuth` while loading, and redirect with `/login?returnTo=<path>` instead of `router.back()`.
-4. **The middleware redirects unauthenticated API calls to `/login`** (an HTML 307) instead of returning `401` JSON, so the client's `res.json()` throws. For `/api/*`, always return JSON 401.
-5. `fetchWithToken` sends `Bearer undefined` when `user` is null. `InventoryContext`, `FreezerTable` and `PricingTable` call `res.json()` on initial load without checking `res.ok` or handling 401 (no logout or re-auth).
-6. `googleSignIn` / `logOut` don't return their promises, so the `try/catch` in `UserButton` never sees errors such as a blocked or closed popup. Popups are unreliable in iOS standalone PWAs. If you switch to `signInWithRedirect`: modern browsers block third-party storage, so `authDomain` must match the app's own domain (or proxy `/__/auth/*` to `<project>.firebaseapp.com`). Add every deploy domain to Firebase Auth's **Authorized domains**.
-7. Logout doesn't reset context data or navigate. It relies entirely on `withAuth` re-rendering.
-
-### Server and infra
-
-8. The middleware makes an HTTP call to its own origin (`new URL('/api/verifyToken', req.url)`) on every API request. That adds latency and can fail behind proxies, custom hostnames or Vercel Deployment Protection. `/api/verifyToken` is public and not rate-limited.
-9. `src/util/firebaseAdmin.tsx` checks `admin.apps.length` and then calls `admin.app('firebaseAdmin')`. This throws if any *other* app was initialized first. Use `admin.apps.find(a => a?.name === appName) ?? admin.initializeApp(...)`.
-10. `catch` blocks return `{ message: error }`. An `Error` serializes to `{}`, so the user sees an empty toast. Return a German message and `console.error` the error on the server.
-11. Firestore Security Rules are not in the repo. Because only the admin SDK touches data, the rules should deny all client reads and writes. Verify this in the Firebase console.
-12. Any Google account can sign in and create data, with no allowlist. Confirm that this is intended.
-13. Smaller items: there are no transactions (freezer delete with its items, the price check-then-write in `price` POST/PUT). `freezer/withItems` runs one item query per freezer (N+1). The `animalParts` uniqueness per `(name, userId)` is only enforced by reads.
+- **Remembered choices:** filters, sort order, collapsed groups and "show private" are stored in `localStorage`. Read them during render, with React state as an override. Don't sync them in an effect: the lint rule `react-hooks/set-state-in-effect` forbids `setState` in effects.
+- **Error messages:** German, short, with a hint at what to do next.
 
 ## Data structure changes (always with a migration)
 
@@ -104,57 +112,77 @@ Server only: `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (with `\n` escaped;
 
 1. Bump `SCHEMA_VERSION` in `src/lib/schema.ts` and add a line to the version list at the top of that file.
 2. Write the conversion as a pure function in `scripts/migration/<name>.mjs` with `node:test` tests next to it. Map old data losslessly; report inconsistent data as an error instead of guessing.
-3. Write `scripts/migrate-v<N>-<name>.mjs`. For document-level changes in a household subcollection, call `runItemMigration` from `scripts/lib/item-migration.mjs` (items by default, other collections via `collection:`, see `migrate-v4-private.mjs` and `migrate-v6-animal-color.mjs`), which already does all of the following:
+3. Write `scripts/migrate-v<N>-<name>.mjs`. For document-level changes in a household subcollection, call `runItemMigration` from `scripts/lib/item-migration.mjs`. It handles items by default and other collections via `collection:`; see `migrate-v4-private.mjs` and `migrate-v6-animal-color.mjs`. The runner already does all of the following:
    - dry run by default, `--commit` to write;
    - idempotent;
    - writes per household in batches, together with the `schemaVersion` bump;
    - writes a report to `backups/`;
    - re-reads and compares every changed document;
    - on production, refuses to run without `--backup=` (`scripts/lib/backup-guard.mjs`).
-4. Update `firestore.rules` (`validItem`, etc.) and `scripts/test-rules.mjs`. Keep `scripts/verify-v2.mjs` working with the new shape.
-5. Order on every environment:
+4. Add the migration to `MIGRATIONS` in `scripts/migration/chain.mjs` and update its shape checks (`checkItem`, `checkAnimal`, …). `chain.test.mjs` fails until the chain reaches `SCHEMA_VERSION` and the rules, app and scripts agree on it.
+5. Update `firestore.rules` (`validItem` etc.; household create requires the new `schemaVersion`) and `scripts/test-rules.mjs`. Keep `scripts/verify-v2.mjs` working with the new shape.
+6. Order on every environment:
    1. backup;
    2. migration dry run;
    3. `--commit`;
    4. deploy the rules;
    5. deploy the app.
 
-   New rules can take about a minute to become active. Old clients break on the new rules, so deploy rules and app close together.
-6. Test on dev first (a copy of prod via `restore-firestore.mjs`). On production, only with the user's explicit approval.
+   New rules can take about a minute to become active, so a test run straight after deploying can fail; run `test-rules` about 75 s later. Old clients break on the new rules, so deploy rules and app close together.
+7. Test on dev first. To exercise the scripts on prod-shaped data without touching dev data, seed temporary households from a backup, run the scripts, check the result, then delete the temporary households. On production, only with the user's explicit approval.
 
 Schema history:
-- **2:** the v1 → v2 household model.
-- **3:** `items.reservedFor` → `items.reservations: { name, count }[]`. The sum must not exceed `count` (checked by the app). An old reservation becomes one reservation covering the whole entry.
-- **4:** `items.private: boolean` (required). Private entries are not for sale: no value in totals, no reservations (enforced by the rules). Existing entries become `private: false`.
-- **5:** new collection `households/{hid}/removals`: one doc per take-out (`kind: 'sold' | 'private'`, `count`, `priceCents` = total received or null, `valueCents` = stored value at the time, `buyer`, plus a snapshot of the item's names and package data). Additive, so the migration only raises `schemaVersion`. 
-- **6:** `animals.color`: a key of `ANIMAL_COLORS` (`src/lib/animalColors.ts`) or `null` (required; the rules accept exactly these keys). It colours the animal's two-letter avatar; `null` = a free colour picked automatically (`animalBadges`). Existing animals get `null`. Prod cutover order: `migrate-v2` → `migrate-v3` → `migrate-v4` → `migrate-v5` → `migrate-v6`.
+- **2:** the v1 → v2 household model (`migrate-v2.mjs`).
+- **3:** `items.reservedFor` → `items.reservations: { name, count }[]`. An old reservation becomes one reservation covering the whole entry.
+- **4:** `items.private: boolean` (required). Existing entries become `private: false`.
+- **5:** new collection `households/{hid}/removals`. This is additive, so the migration only raises `schemaVersion`.
+- **6:** `animals.color`: a key of `ANIMAL_COLORS` (`src/lib/animalColors.ts`) or `null` (required; the rules accept exactly these keys). It colours the animal's two-letter avatar; `null` means a free colour is picked automatically (`animalBadges`). Existing animals get `null`.
+
+## Production cutover (v1 → v2)
+
+Production (`vension-mgmt`) still runs the v1 app on the v1 collections `freezer`, `item` and `animalParts`. The v1 collections are never modified, so the v1 app keeps working until the switch.
+
+Only with the user's explicit approval, in this order:
+
+1. Take a fresh production backup. `--commit` on production requires a backup that is less than 24 h old.
+2. Rehearse offline: `node scripts/check-migration-chain.mjs <backup.json>`.
+3. Run `migrate-v2` (dry run, then `--commit --backup=…`), then `verify-v2`.
+4. Run `migrate-v3` → `migrate-v4` → `migrate-v5` → `migrate-v6`, each as a dry run first and then with `--commit --backup=…`.
+5. Deploy the rules with `deploy-rules.mjs --yes-production`. Then deploy the v2 app on Vercel right away.
+
+**Firebase Auth:** every domain the app is served from must be listed under Firebase Auth "Authorized domains". Don't change auth settings without a clear yes from the user.
 
 ## Maintenance scripts (`scripts/`, firebase-admin, plain Node)
 
-Firebase projects: `.env.local` → **dev** (`dev-vension-mgmt`). Production (`vension-mgmt`) credentials live only in Vercel; pull them with `vercel env pull .env.prod.local --environment=production` (git-ignored, never print it). On Node 26 every script needs `--require ./scripts/lib/node26-compat.cjs` until firebase-admin is upgraded.
+- **Firebase projects:** `.env.local` → **dev** (`dev-vension-mgmt`). The dev Firestore holds a 1:1 copy of the production data; the user is the owner there.
+- **Production credentials** (project `vension-mgmt`) live only in Vercel. Pull them with `vercel env pull .env.prod.local --environment=production`.
+  - The file is git-ignored. **Never read or print it**; only pass it with `--env-file`.
+  - Never name it `.env.production.local`: Next would load that file into local builds.
+- **Node 26:** every script needs `--require ./scripts/lib/node26-compat.cjs`. A firebase-admin dependency still reads `buffer.SlowBuffer`.
 
 ```bash
-R="--require ./scripts/lib/node26-compat.cjs"
+R="--require ./scripts/lib/node26-compat.cjs"   # in zsh use a function instead: N() { node --require ./scripts/lib/node26-compat.cjs --env-file=.env.local "$@"; }
 node $R --env-file=<env> scripts/backup-firestore.mjs        # read-only JSON dump -> backups/<project>_firestore-<ts>.json (+ .sha256)
 node $R --env-file=<env> scripts/restore-firestore.mjs <backup.json> [--replace] [--commit]  # dry run by default; verifies every doc
-node $R --env-file=<env> scripts/deploy-rules.mjs [--dry-run]  # firestore.rules via REST, backs up active rules first
+node $R --env-file=<env> scripts/deploy-rules.mjs [--dry-run] # firestore.rules via REST, backs up active rules first (prod: --yes-production)
 node $R --env-file=.env.local scripts/test-rules.mjs          # 65 allow/deny checks with temporary test users (never prod)
-node $R --env-file=<env> scripts/analyze-prod.mjs            # read-only data report
+node $R --env-file=<env> scripts/analyze-prod.mjs            # read-only report on the v1 data
 node $R --env-file=<env> scripts/migrate-v2.mjs [--source=firestore|<backup.json>] [--owner-map=a:b] [--anonymize] [--commit] [--backup=<file>] [--reset]
 node $R --env-file=<env> scripts/verify-v2.mjs  [--source=firestore|<backup.json>]
-node $R --env-file=<env> scripts/migrate-v3-reservations.mjs [--commit] [--backup=<file>]  # schema 2 -> 3, idempotent, self-verifying
-node $R --env-file=<env> scripts/migrate-v4-private.mjs [--commit] [--backup=<file>]       # schema 3 -> 4 (items.private), same guarantees
-node $R --env-file=<env> scripts/migrate-v5-removals.mjs [--commit] [--backup=<file>]      # schema 4 -> 5 (removals collection, version bump only)
-node $R --env-file=<env> scripts/migrate-v6-animal-color.mjs [--commit] [--backup=<file>]   # schema 5 -> 6 (animals.color = null)
-node --test scripts/migration/                               # unit tests of the v1 -> v2 transform
+node $R --env-file=<env> scripts/migrate-v3-reservations.mjs [--commit] [--backup=<file>]  # schema 2 -> 3
+node $R --env-file=<env> scripts/migrate-v4-private.mjs [--commit] [--backup=<file>]       # schema 3 -> 4 (items.private)
+node $R --env-file=<env> scripts/migrate-v5-removals.mjs [--commit] [--backup=<file>]      # schema 4 -> 5 (version bump only)
+node $R --env-file=<env> scripts/migrate-v6-animal-color.mjs [--commit] [--backup=<file>]  # schema 5 -> 6 (animals.color = null)
+node scripts/check-migration-chain.mjs <backup.json>         # offline: v1 -> ... -> SCHEMA_VERSION on a backup, checks every doc, prints counts only
 ```
 
-- `migrate-v2` is a dry run unless `--commit`. It never touches v1 collections, refuses to overwrite existing households, and on production requires `--backup=` pointing to a production backup under 24 h old (checksum verified). `--reset` and `--force` are refused on production.
-- `verify-v2` compares every v1 freezer, item and price field by field with v2 and exits 1 on any difference.
-- `backups/` is git-ignored and holds production data: never commit it.
+- `migrate-v2` is a dry run unless `--commit`. It never touches the v1 collections and refuses to overwrite existing households. On production it requires `--backup=` pointing to a production backup under 24 h old (checksum verified). `--reset` and `--force` are refused on production.
+- `verify-v2` compares every v1 freezer, item and price field by field with v2, and exits 1 on any difference.
+- **`backups/` is git-ignored and holds production data: never commit it.**
 
 ## Working notes
 
-- New protected API route: add it to the middleware `matcher` (or use the server auth helper once it exists), scope every query by `userId`, check ownership before writes, and return German messages.
-- Do not introduce client-side Firestore access. Keep everything behind API routes.
-- Branches: `master` is the main branch, and features go through `dev` / `feature/*` branches. Commit style: conventional prefixes (`feat:`, `fix:`, `refactor:`, `debug:`).
+- New write path: add it to `repo.ts`, cover it in `firestore.rules` and add allow/deny checks to `scripts/test-rules.mjs`. Deploy the rules to dev with `npm run rules:deploy:dev`.
+- New API route: wrap it in `handle()`, call `requireUser()`, check membership or ownership against the household doc, and return German messages.
+- Never write to production without the user's explicit approval.
+- Branches: `master` is the main branch, and features go through `feature/*` branches. Commit only when asked. Commit style: conventional prefixes (`feat:`, `fix:`, `refactor:`, `style:`, `chore:`).

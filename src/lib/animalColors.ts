@@ -1,6 +1,6 @@
 import type { Theme } from '@mui/material/styles';
 // Fixed palette for animal avatars (households/{hid}/animals.color). Keys are stored; firestore.rules
-// accepts exactly these keys. Each colour has a light and a dark shade so the text stays readable.
+// accepts exactly these keys. Each colour has a light and a dark shade so the avatars stay readable.
 export const ANIMAL_COLORS = {
   red: { label: 'Rot', light: '#c62828', dark: '#ef9a9a' },
   orange: { label: 'Orange', light: '#d84315', dark: '#ffab91' },
@@ -31,7 +31,8 @@ const KEYS = Object.keys(ANIMAL_COLORS) as AnimalColor[];
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 // Two-letter initials that differ between the household's animals: "Rehwild"/"Rotwild" -> "Re"/"Ro",
-// two words -> their first letters ("Wilde Ente" -> "WE"). On a clash the second letter moves on ("Rehwild"/"Rehbock" -> "Re"/"Rb").
+// two words -> their first letters ("Wilde Ente" -> "WE"). On a clash the second letter moves on
+// (alphabetically first keeps it: "Rehbock"/"Rehwild" -> "Re"/"Rh").
 const initialsFor = (name: string, taken: Set<string>) => {
   const clean = name.trim();
   const words = clean.split(/\s+/).filter(Boolean);

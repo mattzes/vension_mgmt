@@ -4,7 +4,6 @@ export type ValueInput = { unit: 'weight' | 'count'; weightPerPackageG: number |
 
 // Value of one item in cents, or null when it has no price (or a weight item has no weight).
 // Weight items: price per kg × weight per package × count. Count items: price per piece × count.
-// Keep in sync with itemValueCents in scripts/migration/transform.mjs.
 export const itemValueCents = (item: ValueInput, priceCents: number | null | undefined): number | null => {
   if (priceCents === null || priceCents === undefined) return null;
   if (item.unit === 'count') return priceCents * item.count;

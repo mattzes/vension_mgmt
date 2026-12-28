@@ -13,7 +13,7 @@ export const initAdmin = (name = '[DEFAULT]') => {
   }
   const app = initializeApp(
     {
-      // snake_case on purpose: firebase-admin 13.0 forwards this object to google-auth-library,
+      // snake_case on purpose: firebase-admin forwards this object to google-auth-library,
       // which only understands the key-file field names (camelCase works for Firestore but not for Auth).
       credential: cert({
         type: 'service_account',

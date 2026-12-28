@@ -15,7 +15,7 @@
 //   3  items.reservedFor: string | null  ->  items.reservations: { name, count }[]  (scripts/migrate-v3-reservations.mjs)
 //   4  items.private: boolean, kept for the household, not for sale (scripts/migrate-v4-private.mjs)
 //   5  new collection households/{hid}/removals: every take-out, sold or private (scripts/migrate-v5-removals.mjs)
-//   6  animals.color: AnimalColor key | null, colours the animal name in lists (scripts/migrate-v6-animal-color.mjs)
+//   6  animals.color: AnimalColor key | null, colours the animal's avatar, null = automatic (scripts/migrate-v6-animal-color.mjs)
 import { z } from 'zod';
 import { parseEuroToCents } from './price';
 import type { AnimalColor } from './animalColors';
@@ -187,7 +187,6 @@ export const itemFormSchema = z
     };
   });
 
-export type ItemFormInput = z.input<typeof itemFormSchema>;
 export type ItemFormOutput = z.output<typeof itemFormSchema>;
 
 // zod error -> { field: message } (first message per field)
