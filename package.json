@@ -35,5 +35,8 @@
     "eslint": "^10.17.0",
     "eslint-config-next": "^16.5.3",
     "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "jwks-rsa": "^3.2.0"
   }
 }
