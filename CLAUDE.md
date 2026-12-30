@@ -144,6 +144,7 @@ Schema history:
 - The v1 collections `freezer`, `item` and `animalParts` are still there, untouched. They are no longer used.
 - **Vercel deploys `master` to production on every push.** Preview builds of other branches are skipped by the project's "Ignored Build Step". `package.json` `engines.node` (26.x) overrides the Node version in the project settings.
 - Pushing to `master` ships immediately. For changes that need a migration, follow "Data structure changes" first, and push `master` only after the migration and the rules are on production.
+- **Sign-in on the installed iOS app** uses the redirect flow. Safari blocks storage on `<project>.firebaseapp.com`, so production sets `NEXT_PUBLIC_AUTH_DOMAIN` to its own domain and `next.config.ts` proxies `/__/auth/*` to Firebase. The Google OAuth client must list `https://<domain>/__/auth/handler` as a redirect URI.
 - **Firebase Auth:** every domain the app is served from must be listed under Firebase Auth "Authorized domains". Don't change auth settings without a clear yes from the user.
 
 ## Maintenance scripts (`scripts/`, firebase-admin, plain Node)
